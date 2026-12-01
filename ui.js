@@ -82,14 +82,28 @@ function ringPos(s, i, n) {
   const a = (c + (k - (cnt - 1) / 2) * 10.5 - 90) * Math.PI / 180, rr = 334 - row * 34;
   return [BC + rr * Math.cos(a), BC + rr * Math.sin(a)];
 }
+function hullPath(pts, pad) {
+  const P = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (P.length < 3) { const [x, y] = P[0] || [0, 0]; return `M${x - pad} ${y}a${pad} ${pad} 0 1 0 ${2 * pad} 0a${pad} ${pad} 0 1 0 ${-2 * pad} 0`; }
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of [...P].reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  const H = lo.slice(0, -1).concat(up.slice(0, -1)), cx = H.reduce((a, p) => a + p[0], 0) / H.length, cy = H.reduce((a, p) => a + p[1], 0) / H.length;
+  const E = H.map(([x, y]) => { const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1; return [x + dx / d * pad, y + dy / d * pad]; });
+  return 'M' + E.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z';
+}
 function renderBoard() {
   const M = buildMap(G);
   let h = '';
   for (const r of REGIONS) {
     const a = REGION_ANGLE[r];
     h += `<img class="layer" src="img/${r}_${G.map.sides[r]}.webp" style="transform:rotate(${a}deg)">`;
-    G.map.pieces[r].forEach((pc, k) => { if (pc === 'E') h += `<img class="layer" src="img/ev_${r}_${k + 1}.webp" style="transform:rotate(${a}deg)">`; });
+    G.map.pieces[r].forEach((pc, k) => { if (pc === 'E') h += `<img class="layer" data-ev="${r}:${k + 1}" src="img/ev_${r}_${k + 1}.webp" style="transform:rotate(${a}deg)">`; });
   }
+  // liserés : région comptée (vert) et sous-régions touchées par un événement (rouge)
+  { const sps = Object.values(M.spaces), hulls = [];
+    if (G.majShow) hulls.push(['maj', sps.filter(s => s.region === G.majShow)]);
+    for (const [r, k] of G.evShow || []) hulls.push(['ev', sps.filter(s => s.region === r && s.sub === k)]);
+    if (hulls.length) h += `<svg class="hulls" viewBox="0 0 ${BW} ${BW}">${hulls.map(([c, l]) => l.length ? `<path class="hull ${c}" d="${hullPath(l.map(s => [BC + s.bx, BC + s.by]), 58)}"/>` : '').join('')}</svg>`; }
   // tuiles banquise (illustrations des tuiles) + zones cliquables
   const iceW = 336, iceH = 109, cell = [467, 152];
   for (let s = 0; s < 6; s++) {
@@ -222,7 +236,7 @@ function columnHTML(P, col) {
 function renderPlayer(p) {
   RP = p;
   const P = G.players[p], s = PB_SCALE;
-  let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => `<span class="rtok2 ${P.supply[g] ? '' : 'empty'}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>`).join('')}<span class="rtok2 flora" title="Flore générale (commune)">${tokenImg(P.color, 'flora', 30)}<b>${G.flora}</b></span><span class="rlabel score">${P.bp} PB</span></div>`;
+  let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => `<span class="rtok2 ${P.supply[g] ? '' : 'empty'}" data-a="supply:${g}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>`).join('')}<span class="rtok2 flora" title="Flore générale (commune)">${tokenImg(P.color, 'flora', 30)}<b>${G.flora}</b></span><span class="rlabel score">${P.bp} PB</span></div>`;
   h += `<div class="pmain">${columnHTML(P, 'L')}<div class="pboard"><div class="plateau" style="width:${973 * s}px;height:${725 * s}px">`;
   h += ['A', 'L', 'S', 'T'].map(k => gearHTML(P, k)).join('');
   h += `<div class="release">`;
@@ -261,7 +275,9 @@ function renderPrompt() {
   const head = `<div class="status">Manche ${Math.min(G.round, 4)} · Tour ${Math.min(G.turn + 1, 5)}/5 · Meneur : ${esc(G.players[G.leader].name)}</div>`;
   if (G.over) {
     const rows = [...G.final].sort((a, b) => b.total - a.total || b.nCards - a.nCards).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(G.players[r.p].name)}</td><td>${r.base}</td><td>${r.rel}</td><td>${r.wheels}</td><td>${r.cards}</td><td><b>${r.total}</b></td></tr>`).join('');
-    el.innerHTML = head + `<h3>Fin de partie</h3><table class="final"><tr><th></th><th>Joueur</th><th>Partie</th><th>Zone</th><th>Roues</th><th>Cartes</th><th>Total</th></tr>${rows}</table>`;
+    el.innerHTML = head + `<h3>Fin de partie</h3><table class="final"><tr><th></th><th>Joueur</th><th>Partie</th><th>Zone</th><th>Roues</th><th>Cartes</th><th>Total</th></tr>${rows}</table><button class="opt primary" id="goStats">📊 Statistiques détaillées</button>`;
+    $('#goStats').onclick = statsDialog;
+    if (renderPrompt.statsFor !== G) { renderPrompt.statsFor = G; setTimeout(statsDialog, ANIM ? 900 : 0); }
     return;
   }
   if (!pending) { el.innerHTML = head + '<div class="q muted">…</div>'; return; }
@@ -334,6 +350,51 @@ async function playAnim(ev) {
     a.style.visibility = 'hidden';
     const an = f.animate([{ left: ra.left + 'px', top: ra.top + 'px', width: ra.width + 'px' }, { left: rb.left + 'px', top: rb.top + 'px', width: rb.width + 'px' }], { duration: 600, easing: 'ease-in-out', fill: 'forwards' });
     await an.finished; f.remove(); return;
+  }
+  if (ev.t === 'evshow') { await sleep(1100); return; }
+  if (ev.t === 'majority') {
+    await sleep(500);
+    const M = buildMap(G), order = [...G.players.keys()].filter(q => ev.cnt[q]).sort((a, b) => ev.cnt[b] - ev.cnt[a] || a - b);
+    // comptage : les jetons de chaque joueur clignotent l'un après l'autre
+    for (const q of order) {
+      const els = [];
+      for (const [sid, arr] of Object.entries(G.map.tokens)) if (M.spaces[sid] && M.spaces[sid].region === ev.r) arr.forEach((t, i) => { if (t.p === q) { const e = document.querySelector(`[data-k="maptok:${sid}:${i}"]`); if (e) els.push(e); } });
+      for (const e of els) { e.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.45)', filter: 'drop-shadow(0 0 8px #3fbf5a)' }, { transform: 'scale(1)' }], { duration: 260 }); await sleep(110); }
+      await sleep(180);
+    }
+    // gains : un logo PV vide vole vers la case du joueur pour chaque point
+    for (let k = 0; k < order.length; k++) {
+      const q = order[k], from = document.querySelector(`[data-a="majpv:${ev.r}:${k}"]`) || document.querySelector(`[data-maj="${ev.r}"]`), to = document.querySelector(`[data-view="${q}"]`);
+      if (!from || !to || !ev.pts[q]) continue;
+      for (let i = 0; i < ev.pts[q]; i++) { flyToken('<span class="pvb sm"></span>', center(from), center(to), 520); await sleep(140); }
+      await sleep(450);
+    }
+    await sleep(300); return;
+  }
+  if (ev.t === 'lose') {
+    const a = anchor(ev.from); if (!a) return;
+    const c = center(a), sk = document.createElement('div'); sk.className = 'skull'; sk.textContent = '💀';
+    sk.style.left = c[0] + 'px'; sk.style.top = c[1] + 'px'; document.body.appendChild(sk);
+    await sk.animate([{ transform: 'translate(-50%,-50%) scale(0)', opacity: 0 }, { transform: 'translate(-50%,-90%) scale(1.4)', opacity: 1, offset: .5 }, { transform: 'translate(-50%,-110%) scale(1)', opacity: 0 }], { duration: 520, easing: 'ease-out' }).finished;
+    sk.remove();
+    const to = (root && root.querySelector(`[data-a="supply:${ev.g}"]`)) || document.querySelector(`[data-view="${ev.p}"]`);
+    a.style.visibility = 'hidden';
+    if (to) await flyToken(tokenImg(P.color, ev.g, Math.max(28, c[2])), c, center(to), 620, 1, 30 / Math.max(28, c[2]));
+    return;
+  }
+  if (ev.t === 'evtile') {
+    const el = document.querySelector(`img[data-ev="${ev.r}:${ev.k}"]`); if (!el) return;
+    const sps = Object.values(buildMap(G).spaces).filter(s => s.region === ev.r && s.sub === ev.k); if (!sps.length) return;
+    const Cx = sps.reduce((a, s) => a + s.bx, 0) / sps.length, Cy = sps.reduce((a, s) => a + s.by, 0) / sps.length;
+    const a0 = REGION_ANGLE[ev.r], phi = -25, s = 1.9, f = phi * Math.PI / 180;
+    const tx = -s * (Cx * Math.cos(f) - Cy * Math.sin(f)), ty = -s * (Cx * Math.sin(f) + Cy * Math.cos(f));
+    el.style.zIndex = 40; el.style.filter = 'drop-shadow(0 10px 30px #0009)';
+    await el.animate([
+      { transform: `translate(${tx + 1700}px,${ty - 200}px) rotate(${a0 + phi + 40}deg) scale(${s})`, opacity: 0 },
+      { transform: `translate(${tx}px,${ty}px) rotate(${a0 + phi}deg) scale(${s})`, opacity: 1, offset: .35 },
+      { transform: `translate(${tx}px,${ty}px) rotate(${a0 + phi}deg) scale(${s})`, opacity: 1, offset: .55 },
+      { transform: `rotate(${a0}deg) scale(1)`, opacity: 1 }], { duration: 2300, easing: 'ease-in-out' }).finished;
+    el.style.zIndex = ''; el.style.filter = ''; return;
   }
   if (ev.t === 'draw') {
     // dos de carte qui arrive de l'extérieur de l'écran jusque dans la main, puis se retourne
@@ -552,6 +613,27 @@ function catalog() {
     $('#catClose').onclick = () => d.close();
   };
   d.className = 'wide'; draw(); d.showModal();
+}
+function statsDialog() {
+  if (!G || !G.final) return;
+  const d = $('#setup'); d.className = 'wide';
+  const F = [...G.final].sort((a, b) => b.total - a.total || b.nCards - a.nCards);
+  const bpo = r => r.base - r.start - r.st.bp.maj - r.st.bp.ability - r.st.bp.colony - r.st.bp.migration;
+  const rows = [
+    ['sec', 'Points de biodiversité'],
+    ['PB de majorité', r => r.st.bp.maj], ['PB des cartes', r => r.cards], ['PB d’habiletés', r => r.st.bp.ability], ['PB en colonisant', r => r.st.bp.colony],
+    ['PB en migration (banquise 6 comprise)', r => r.st.bp.migration], ['PB avec les pions et jetons en fin de partie', r => r.rel + r.wheels], ['PB de départ', r => r.start], ['Autres PB (cartes jouées, reproductions, événements…)', bpo],
+    ['tot', 'Total', r => r.total],
+    ['sec', 'Partie'],
+    ['Cartes piochées', r => r.st.drawn], ['Jetons Flore gagnés', r => r.st.floraGained], ['Actions Colonie', r => r.st.colony], ['Actions Faune', r => r.st.fauna],
+    ['Habiletés de cartes', r => r.st.ability], ['Reproductions', r => r.st.repro], ['Rotations de roue', r => r.st.clicks], ['Migrations', r => r.st.migrations],
+    ['Animaux sauvés lors d’événements', r => r.st.saved], ['Animaux perdus suite à un événement', r => r.st.lost], ['Animaux récupérés sur la banquise n° 6', r => r.st.six],
+    ['Animaux menacés (en fin de partie)', r => r.ends], ['Flore dépensée pour conserver les animaux menacés', r => r.st.floraEnd]
+  ];
+  const th = F.map((r, i) => `<th style="--pc:${PLAYER_COLORS[G.players[r.p].color].css}">${i === 0 ? '🏆 ' : ''}${esc(G.players[r.p].name)}</th>`).join('');
+  const body = rows.map(x => x[0] === 'sec' ? `<tr class="sec"><td colspan="${F.length + 1}">${x[1]}</td></tr>` : x[0] === 'tot' ? `<tr class="tot"><td>${x[1]}</td>${F.map(r => `<td>${x[2](r)}</td>`).join('')}</tr>` : `<tr><td>${x[0]}</td>${F.map(r => { const v = x[1](r), m = Math.max(...F.map(x[1])); return `<td class="${v === m && v > 0 && F.length > 1 ? 'best' : ''}">${v}</td>`; }).join('')}</tr>`).join('');
+  d.innerHTML = `<div class="cathead"><h2>Statistiques de la partie</h2><button id="catClose">Fermer</button></div><table class="stats"><tr><th></th>${th}</tr>${body}</table>`;
+  $('#catClose').onclick = () => d.close(); d.showModal();
 }
 function rulesDialog() {
   const d = $('#setup'); d.className = 'wide';

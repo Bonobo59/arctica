@@ -314,6 +314,20 @@
   .mslot { width:34px; height:34px; border-radius:50%; border:2px dashed #c5d3dc; box-sizing:border-box; }
   .pvb.tie b { color:#ffe08a; }
   .majbox .mreg { align-self:center; }
+  table.stats { border-collapse:collapse; width:100%; font-size:14px; }
+  table.stats th { padding:6px 10px; border-bottom:4px solid var(--pc); text-align:center; }
+  table.stats td { padding:4px 10px; border-bottom:1px solid #e3edf3; text-align:center; } table.stats td:first-child { text-align:left; }
+  table.stats tr.sec td { background:#e6f2f8; font-weight:700; color:#0e3f5a; text-align:left; padding-top:8px; }
+  table.stats tr.tot td { font-weight:800; font-size:15px; background:#fff6d6; }
+  table.stats td.best { font-weight:700; color:#1d6a8f; }
+  #goStats { margin-top:8px; }
+  .hulls { position:absolute; left:0; top:0; width:1562px; height:1562px; pointer-events:none; z-index:3; }
+  .hull { stroke-width:10; stroke-linejoin:round; animation:hullIn .5s ease-out; }
+  .hull.maj { fill:rgba(63,191,90,.16); stroke:#2fae4e; }
+  .hull.ev { fill:rgba(220,40,40,.14); stroke:#d62b2b; stroke-dasharray:28 12; }
+  @keyframes hullIn { from { opacity:0; } to { opacity:1; } }
+  .skull { position:fixed; z-index:180; font-size:34px; pointer-events:none; }
+  .ringzone.tgt { background:rgba(63,191,90,.45) !important; box-shadow:0 0 0 5px #2fae4e !important; }
 </style>
 </head>
 <body>

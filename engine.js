@@ -147,12 +147,14 @@ async function drawCards(G, p, n) {
     if (P.hand.length >= 10) break;
     if (!G.deck.length) { if (!G.discard.length) break; G.deck = shuffle(G, G.discard); G.discard = []; log(G, 'La défausse est mélangée pour reformer la pioche.'); }
     await UI.anim(G, { t: 'draw', p, id: G.deck[G.deck.length - 1] });
-    P.hand.push(G.deck.pop()); got++;
+    P.hand.push(G.deck.pop()); got++; ST(G, p).drawn++;
   }
   if (got) log(G, `${pname(G, p)} pioche ${got} carte${got > 1 ? 's' : ''}${got < n ? ' (limite de 10)' : ''}.`);
   return got;
 }
-function gainBP(G, p, n, why) { if (!n) return; G.players[p].bp += n; log(G, `${pname(G, p)} gagne ${n} PB${why ? ' (' + why + ')' : ''}.`); }
+// statistiques de fin de partie
+function ST(G, p) { const P = G.players[p]; return P.st || (P.st = { bp: { maj: 0, ability: 0, colony: 0, migration: 0, other: 0 }, drawn: 0, floraGained: 0, colony: 0, fauna: 0, ability: 0, repro: 0, clicks: 0, migrations: 0, saved: 0, lost: 0, six: 0, floraEnd: 0 }); }
+function gainBP(G, p, n, why, src) { if (!n) return; G.players[p].bp += n; const b = ST(G, p).bp, k = src || G.src || 'other'; b[k] = (b[k] || 0) + n; log(G, `${pname(G, p)} gagne ${n} PB${why ? ' (' + why + ')' : ''}.`); }
 function addFauna(G, p, col, g) {
   const P = G.players[p];
   if (P.supply[g] <= 0) { log(G, `${pname(G, p)} n'a plus de jeton ${GROUP_FR[g]} en réserve.`); return false; }
@@ -164,10 +166,10 @@ function addFlora(G, p) {
   const P = G.players[p], w = P.wheels.L; let i = -1;
   for (let j = 1; j < w.length; j++) if (!w[j]) { i = j; break; }
   if (i < 0 || G.flora <= 0) return false;
-  w[i] = { k: 'flora' }; G.flora--; return true;
+  w[i] = { k: 'flora' }; G.flora--; ST(G, p).floraGained++; return true;
 }
 async function clickWheels(G, p, n) {
-  const P = G.players[p];
+  const P = G.players[p]; ST(G, p).clicks += n;
   for (let k = 0; k < n; k++) {
     await UI.anim(G, { t: 'wheel', p });
     P.clicks = (P.clicks || 0) + 1;
@@ -208,6 +210,10 @@ function discardCards(G, p, ids) { const P = G.players[p]; for (const id of ids)
 
 // ---------- effets ----------
 async function runEffects(G, p, effs, ctx = {}) {
+  const prevSrc = G.src; if (ctx.src) G.src = ctx.src;
+  try { await runEffects0(G, p, effs, ctx); } finally { G.src = prevSrc; }
+}
+async function runEffects0(G, p, effs, ctx) {
   ctx.depth = (ctx.depth || 0) + 1;
   if (ctx.depth > 14) { log(G, 'Réaction en chaîne interrompue (boucle).'); return; }
   for (const e of effs) {
@@ -240,7 +246,7 @@ async function runEffects(G, p, effs, ctx = {}) {
         const t = ctx.ringToken;
         if (t && P.hand.length && await yesNo(G, p, 'Banquise 6 : défausser 1 carte pour ramener ce jeton dans votre zone de libération et gagner 3 PB ?')) {
           discardCards(G, p, await chooseCards(G, p, 1, 'Carte à défausser'));
-          const arr = G.ring.tokens[t.sec]; arr.splice(arr.indexOf(t.tok), 1); P.release[t.tok.g]++; gainBP(G, p, 3, 'banquise 6');
+          const arr = G.ring.tokens[t.sec]; arr.splice(arr.indexOf(t.tok), 1); P.release[t.tok.g]++; ST(G, p).six++; gainBP(G, p, 3, 'banquise 6');
         }
         break;
       }
@@ -299,16 +305,16 @@ function asymCondOk(G, p, c) {
 async function activateColumn(G, p, col, ctx = {}) {
   const P = G.players[p], c = P.cols[col]; if (!c.length) return;
   await UI.anim(G, { t: 'cardback', p, col, idx: 0, kind: 'ability' });
-  const ref = c.shift(); c.push(ref);
+  const ref = c.shift(); c.push(ref); ST(G, p).ability++;
   log(G, `${pname(G, p)} active l'habileté de ${cardLabel(ref)}.`);
   const effs = typeof ref === 'number' ? CARD[ref].ability : genEffects(G, p, col, 'ability');
-  await runEffects(G, p, effs, { depth: ctx.depth, card: typeof ref === 'number' ? ref : null, inSymb: ctx.inSymb });
+  await runEffects(G, p, effs, { depth: ctx.depth, card: typeof ref === 'number' ? ref : null, inSymb: ctx.inSymb, src: 'ability' });
 }
 async function reproduceColumn(G, p, col, ctx = {}) {
   const P = G.players[p], c = P.cols[col]; if (!c.length) return;
   const ref0 = c[0];
   await UI.anim(G, { t: 'cardback', p, col, idx: 0, kind: 'rep', g: typeof ref0 === 'number' && P.supply[CARD[ref0].group] > 0 ? CARD[ref0].group : null });
-  const ref = c.shift(); c.push(ref);
+  const ref = c.shift(); c.push(ref); ST(G, p).repro++;
   if (typeof ref === 'number') { if (addFauna(G, p, col, CARD[ref].group)) log(G, `${pname(G, p)} reproduit ${CARD[ref].fr} (+1 ${GROUP_FR[CARD[ref].group]}).`); }
   else { log(G, `${pname(G, p)} active la reproduction de sa ${cardLabel(ref)}.`); await runEffects(G, p, genEffects(G, p, col, 'rep'), { depth: ctx.depth }); }
 }
@@ -347,7 +353,8 @@ async function doMigration(G, p, n) {
     await UI.anim(G, { t: 'path', p, g: tok.g, from: `ringtok:${sec}:${i}`, path: path.map(s => 'ring:' + s) });
     G.ring.tokens[sec].splice(i, 1); G.ring.tokens[dest].push(tok); 
     log(G, `${pname(G, p)} migre un ${GROUP_FR[tok.g]} vers ${G.ring.ice[dest] != null ? 'la banquise ' + G.ring.ice[dest] : 'une zone de fonte'}.`);
-    await runEffects(G, p, bonusToEffects(ringBonus(G, dest)), { ringToken: { sec: dest, tok } });
+    ST(G, p).migrations++;
+    await runEffects(G, p, bonusToEffects(ringBonus(G, dest)), { ringToken: { sec: dest, tok }, src: 'migration' });
   }
 }
 
@@ -441,20 +448,25 @@ async function placeToken(G, p, g, sid) {
   await UI.anim(G, { t: 'fly', p, g, from: 'release:' + g, to: 'space:' + sid });
   P.release[g]--; (G.map.tokens[sid] = G.map.tokens[sid] || []).push({ p, g });
   log(G, `${pname(G, p)} place un ${GROUP_FR[g]} en ${REGION_FR[sp.region]} (sous-région ${sp.sub}).`);
-  await runEffects(G, p, bonusToEffects(sp.b));
+  await runEffects(G, p, bonusToEffects(sp.b), { src: 'colony' });
   for (const L of M.adj[sid]) {
     const other = L.a === sid ? L.b : L.a;
     const ot = G.map.tokens[other]; if (!ot || !ot.length || M.spaces[other].shared) continue;
     const q = ot[0].p;
     log(G, `Connexion créée ${q === p ? '' : 'avec ' + pname(G, q) + ' '}: ${bonusText(L.bonus) || 'aucun bonus'}.`);
-    if (G.players.length === 2) gainBP(G, p, 1, 'connexion à 2 joueurs');
-    await runEffects(G, p, bonusToEffects(L.bonus));
-    if (q !== p) await runEffects(G, q, bonusToEffects(L.bonus));
+    if (G.players.length === 2) gainBP(G, p, 1, 'connexion à 2 joueurs', 'colony');
+    await runEffects(G, p, bonusToEffects(L.bonus), { src: 'colony' });
+    if (q !== p) await runEffects(G, q, bonusToEffects(L.bonus), { src: 'colony' });
   }
 }
 
 // ---------- actions ----------
 async function doAction(G, p, a) {
+  const ok = await doAction0(G, p, a);
+  if (ok && (a === 'colony' || a === 'fauna')) ST(G, p)[a]++;
+  return ok;
+}
+async function doAction0(G, p, a) {
   switch (a) {
     case 'fauna': return playFauna(G, p, 0, { optional: false });
     case 'discovery': await drawCards(G, p, 2); return true;
@@ -593,7 +605,8 @@ async function endRoundStep(G) {
     const regs = R === 4 ? REGIONS : G.doubles[R - 1];
     for (const r of regs) {
       const { cnt, pts } = majorityPreview(G, r, R);
-      for (let q = 0; q < n; q++) if (pts[q]) gainBP(G, q, pts[q], `majorité ${REGION_FR[r]}`);
+      G.majShow = r; await UI.anim(G, { t: 'majority', r, R, cnt, pts }); G.majShow = null;
+      for (let q = 0; q < n; q++) if (pts[q]) gainBP(G, q, pts[q], `majorité ${REGION_FR[r]}`, 'maj');
       log(G, `Majorité ${REGION_FR[r]} : ${[...Array(n).keys()].filter(q => cnt[q]).sort((a, b) => cnt[b] - cnt[a]).map(q => `${G.players[q].name} ${cnt[q]}`).join(', ') || 'personne'}.`);
     }
     G.step++; return;
@@ -612,7 +625,7 @@ async function endRoundStep(G) {
     if (ends.length) {
       const canPay = P.rflora >= ends.length;
       const v = await ask(G, { p, title: `Espèces menacées : ${ends.length} carte(s) en danger. Payer ${ends.length} flore${R === 4 ? ` (et gagner ${2 * ends.length} PB)` : ''} ou défausser 1 carte en danger ?`, options: [...(canPay ? [{ v: 'pay', label: `Payer ${ends.length} flore` }] : []), { v: 'lose', label: 'Défausser 1 carte en danger' }] });
-      if (v === 'pay') { P.rflora -= ends.length; G.flora += ends.length; log(G, `${pname(G, p)} protège ses espèces menacées.`); if (R === 4) gainBP(G, p, 2 * ends.length, 'espèces menacées'); }
+      if (v === 'pay') { P.rflora -= ends.length; G.flora += ends.length; ST(G, p).floraEnd += ends.length; log(G, `${pname(G, p)} protège ses espèces menacées.`); if (R === 4) gainBP(G, p, 2 * ends.length, 'espèces menacées'); }
       else {
         const targets = {}; for (const col of ['L', 'S']) P.cols[col].forEach((ref, i) => { if (typeof ref === 'number' && CARD[ref].end) targets[`col:${col}:${i}`] = [col, i]; });
         const [col, i] = await ask(G, { p, title: 'Choisissez l\'espèce qui s\'éteint', targets });
@@ -623,11 +636,7 @@ async function endRoundStep(G) {
     G.step++; return;
   }
   if (st === 'events') {
-    if (cfg.events) {
-      const regs = G.doubles[R - 1], r = regs[G.sub || 0];
-      await triggerEvent(G, r, order);
-      G.sub = (G.sub || 0) + 1; if (G.sub < regs.length) return; G.sub = 0;
-    }
+    if (cfg.events) await runEvents(G, G.doubles[R - 1], order);
     G.step++; return;
   }
   if (st === 'prepare') {
@@ -662,6 +671,7 @@ async function collapse(G, p, g) {
     for (const col of ['L', 'S']) P.wheels[col].forEach((t, i) => { if (t && t.k === 'fauna' && t.g === g) targets[`wslot:${col}:${i}`] = ['wheel', col, i]; });
     if (!Object.keys(targets).length) break;
     const v = await ask(G, { p, title: `Effondrement ${GROUP_FR[g]} : retirez un jeton (${k + 1}/3)`, targets });
+    await UI.anim(G, { t: 'lose', p, g, from: v[0] === 'map' ? `maptok:${v[1]}:${v[2]}` : v[0] === 'ring' ? `ringtok:${v[1]}:${v[2]}` : v[0] === 'release' ? 'release:' + g : `wslot:${v[1]}:${v[2]}` });
     if (v[0] === 'map') G.map.tokens[v[1]].splice(v[2], 1);
     else if (v[0] === 'ring') G.ring.tokens[v[1]].splice(v[2], 1);
     else if (v[0] === 'release') P.release[g]--;
@@ -670,39 +680,48 @@ async function collapse(G, p, g) {
   }
   await runEffects(G, p, [{ t: 'flora', n: 2 }, { t: 'draw', n: 4 }]);
 }
-async function triggerEvent(G, r, order) {
-  const k = G.evPiles[r].shift(), ev = EVENTS[r][k], M = buildMap(G);
-  log(G, `Événement en ${REGION_FR[r]} : <b>${ev.name}</b> (sous-région ${k}).`);
-  const hit = new Set(Object.values(M.spaces).filter(s => s.region === r && s.sub === k).map(s => s.id));
-  const affected = new Set(hit);
+// Événements de fin de manche : les 2 sous-régions touchées sont entourées de rouge, chaque joueur clique les animaux
+// qu'il sauve (1 flore chacun), les autres retournent dans sa réserve, puis les tuiles Événement se posent.
+async function runEvents(G, regs, order) {
+  const evs = regs.map(r => ({ r, k: G.evPiles[r][0] })).filter(e => e.k);
+  if (!evs.length) return;
+  for (const e of evs) log(G, `Événement en ${REGION_FR[e.r]} : <b>${EVENTS[e.r][e.k].name}</b> (sous-région ${e.k}).`);
+  G.evShow = evs.map(e => [e.r, e.k]);
+  await UI.anim(G, { t: 'evshow' });
+  const M = buildMap(G), hit = new Set(), affected = new Set();
+  for (const e of evs) for (const s of Object.values(M.spaces)) if (s.region === e.r && s.sub === e.k) { hit.add(s.id); affected.add(s.id); }
   for (const L of M.links) { if (hit.has(L.a)) affected.add(L.b); if (hit.has(L.b)) affected.add(L.a); }
+  const fleeSecs = (sp, t) => { let secs = ringSections(sp.region); if (sp.sub === 1) secs = [secs[0]]; else if (sp.sub === 3) secs = [secs[1]]; if (t.g === 'bird' || t.g === 'land') secs = secs.filter(s => G.ring.ice[s] != null); return secs; };
+  const mine = p => { const out = []; for (const sid of affected) (G.map.tokens[sid] || []).forEach((t, i) => { if (t.p === p) out.push({ sid, i, t }); }); return out; };
   for (const p of order) {
     const P = G.players[p];
-    for (const sid of affected) {
-      const arr = G.map.tokens[sid]; if (!arr) continue;
-      for (let i = arr.length - 1; i >= 0; i--) {
-        const t = arr[i]; if (t.p !== p) continue;
-        const sp = M.spaces[sid];
-        let secs = ringSections(sp.region); if (sp.sub === 1) secs = [secs[0]]; else if (sp.sub === 3) secs = [secs[1]];
-        if (t.g === 'bird' || t.g === 'land') secs = secs.filter(s => G.ring.ice[s] != null);
-        arr.splice(i, 1);
-        if (P.rflora > 0 && secs.length) {
-          const opts = secs.map(s => ({ v: s, label: `Fuir vers ${G.ring.ice[s] != null ? 'la banquise ' + G.ring.ice[s] : 'la zone de fonte'} (${bonusText(ringBonus(G, s))})` }));
-          const v = await ask(G, { p, title: `Événement : sauver votre ${GROUP_FR[t.g]} (${REGION_FR[sp.region]}, sous-région ${sp.sub}) pour 1 flore ?`, targets: Object.fromEntries(secs.map(s => ['ring:' + s, s])), options: [...opts, { v: null, label: 'Ne pas le sauver' }], highlight: 'space:' + sid });
-          if (v != null) {
-            await UI.anim(G, { t: 'fly', p, g: t.g, from: 'space:' + sid, to: 'ring:' + v });
-            P.rflora--; G.flora++; G.ring.tokens[v].push(t);
-            log(G, `${pname(G, p)} sauve un ${GROUP_FR[t.g]} vers le cercle arctique.`);
-            await runEffects(G, p, bonusToEffects(ringBonus(G, v)), { ringToken: { sec: v, tok: t } });
-            continue;
-          }
-        }
-        P.supply[t.g]++; log(G, `${pname(G, p)} perd un ${GROUP_FR[t.g]}.`);
-      }
+    for (;;) {
+      const savable = mine(p).filter(o => fleeSecs(M.spaces[o.sid], o.t).length);
+      if (!savable.length || P.rflora < 1) break;
+      const v = await ask(G, { p, title: `Événement : cliquez un animal menacé pour le sauver (1 flore chacun, il vous reste ${P.rflora} flore)`, targets: Object.fromEntries(savable.map(o => [`maptok:${o.sid}:${o.i}`, [o.sid, o.i]])), options: [{ v: null, label: 'Terminer le sauvetage' }] });
+      if (!v) break;
+      const [sid, i] = v, t = G.map.tokens[sid][i], sp = M.spaces[sid], secs = fleeSecs(sp, t);
+      const sec = secs.length === 1 ? secs[0] : await ask(G, { p, title: `Sauvetage : sur quelle banquise fuit votre ${GROUP_FR[t.g]} ?`, targets: Object.fromEntries(secs.map(s => ['ring:' + s, s])), options: secs.map(s => ({ v: s, label: `${G.ring.ice[s] != null ? 'Banquise ' + G.ring.ice[s] : 'Zone de fonte'} (${bonusText(ringBonus(G, s))})` })) });
+      await UI.anim(G, { t: 'fly', p, g: t.g, from: `maptok:${sid}:${i}`, to: 'ring:' + sec });
+      G.map.tokens[sid].splice(i, 1); P.rflora--; G.flora++; G.ring.tokens[sec].push(t); ST(G, p).saved++;
+      log(G, `${pname(G, p)} sauve un ${GROUP_FR[t.g]} vers le cercle arctique.`);
+      await runEffects(G, p, bonusToEffects(ringBonus(G, sec)), { ringToken: { sec, tok: t } });
+    }
+    // animaux non sauvés : retour dans la réserve du joueur
+    for (let rest = mine(p); rest.length; rest = mine(p)) {
+      const o = rest[rest.length - 1];
+      await UI.anim(G, { t: 'lose', p, g: o.t.g, from: `maptok:${o.sid}:${o.i}` });
+      G.map.tokens[o.sid].splice(o.i, 1); P.supply[o.t.g]++; ST(G, p).lost++;
+      log(G, `${pname(G, p)} perd un ${GROUP_FR[o.t.g]}.`);
     }
   }
-  for (const sid of hit) delete G.map.tokens[sid];
-  G.map.pieces[r][k - 1] = 'E';
+  G.evShow = null;
+  for (const e of evs) {
+    G.evPiles[e.r].shift();
+    for (const sid of hit) if (M.spaces[sid].region === e.r) delete G.map.tokens[sid];
+    G.map.pieces[e.r][e.k - 1] = 'E';
+    await UI.anim(G, { t: 'evtile', r: e.r, k: e.k });
+  }
 }
 function finalScoring(G) {
   G.over = true; G.phase = 'over';
@@ -712,7 +731,7 @@ function finalScoring(G) {
     const wh = [...P.wheels.L, ...P.wheels.S].filter(Boolean).length;
     const cards = [...P.cols.L, ...P.cols.S].filter(x => typeof x === 'number');
     const vp = cards.reduce((a, id) => a + CARD[id].vp, 0);
-    const row = { p, base: P.bp, rel, wheels: Math.floor(wh / 2), cards: vp, nCards: cards.length };
+    const st = ST(G, p), row = { p, base: P.bp, rel, wheels: Math.floor(wh / 2), cards: vp, nCards: cards.length, start: START_BP[G.players.length][p], ends: cards.filter(id => CARD[id].end).length, st };
     row.total = P.bp + rel + row.wheels + vp; P.bp = row.total;
     log(G, `${pname(G, p)} : ${row.base} + ${rel} (zone) + ${row.wheels} (roues) + ${vp} (cartes) = <b>${row.total} PB</b>.`);
     return row;
