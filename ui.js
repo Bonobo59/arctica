@@ -630,7 +630,7 @@ document.addEventListener('mousedown', () => { if (Date.now() - LAST_TOUCH < 120
 // ---------- clics ----------
 document.addEventListener('click', e => {
   if (Date.now() - LONGP < 600) { e.preventDefault(); e.stopPropagation(); return; }
-  if (Date.now() - LAST_TOUCH < 1200) { const zz = $('#zoom'); if (zz.classList.contains('on')) { zz.classList.remove('on'); if (!e.target.closest('.tgt,[data-opt],[data-multi]')) return; } const zc = e.target.closest('.zoomable'); if (zc && !zc.classList.contains('tgt')) { showZoomTouch(zc); return; } }
+  if (Date.now() - LAST_TOUCH < 1200) { const zz = $('#zoom'); if (zz.classList.contains('on')) zz.classList.remove('on'); }
   const v = e.target.closest('[data-view]'); if (v) { const b = document.querySelector(`.pb[data-p="${v.dataset.view}"]`); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (pending && (pending.ai || pending.wait) && e.target.closest('[data-opt],[data-multi],.tgt[data-k]')) return;
   const o = e.target.closest('[data-opt]'); if (o && pending) { answer(pending.spec.options[+o.dataset.opt].v); return; }
@@ -733,7 +733,8 @@ function showZoomTouch(el) {
     t = setTimeout(() => { LONGP = Date.now(); showZoomTouch(el); }, 480);
   }, { passive: true });
   document.addEventListener('touchmove', e => { if (t && e.touches[0] && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) { clearTimeout(t); t = null; } }, { passive: true });
-  document.addEventListener('touchend', () => { clearTimeout(t); t = null; });
+  document.addEventListener('touchend', () => { clearTimeout(t); t = null; if (Date.now() - LONGP < 30000 && LONGP) { LONGP = Date.now(); $('#zoom').classList.remove('on'); } });
+  document.addEventListener('touchcancel', () => { clearTimeout(t); t = null; $('#zoom').classList.remove('on'); });
   document.addEventListener('contextmenu', e => { if (Date.now() - LAST_TOUCH < 1500) e.preventDefault(); });
 })();
 
