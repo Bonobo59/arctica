@@ -8,7 +8,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const BW = 1562, BC = 781, LAYER_H = Math.round(891 * 1562 / 2168);
 // contours exacts des espaces partagés (masques extraits de la carte)
 const SHARED_MASK = {"bear|A|11": [1322, 700, 134, 175], "bear|A|13": [1275, 882, 177, 150], "lynx|A|9": [435, 1178, 135, 240], "eagle|A|12": [445, 88, 279, 126], "bear|B|11": [1322, 701, 133, 174], "bear|B|12": [1275, 882, 176, 150], "lynx|B|9": [435, 1178, 134, 240], "eagle|B|12": [445, 88, 279, 126]};
-const TOK_MAP = 53;          // diamètre d'un jeton sur la carte = rond d'emplacement
+const TOK_MAP = 58;          // diamètre d'un jeton sur la carte = rond d'emplacement
 const PB_SCALE = 0.46;       // échelle du plateau joueur (plateau.png = 973 × 725)
 const GEARS = {              // roues du plateau joueur (coordonnées plateau.png)
   A: { x: 546.5, y: 211.7, img: 'gearA', d: 351, dir: -1, step: 60 },
@@ -164,8 +164,8 @@ function renderBoard() {
     if (sp.shared && (t || hl) && SHARED_MASK[sp.id]) { const [mx, my, mw, mh] = SHARED_MASK[sp.id], src = `img/sh/${sp.id.replace(/\|/g, '_')}.png`; h += `<div class="shm" style="left:${mx}px;top:${my}px;width:${mw}px;height:${mh}px;-webkit-mask-image:url(${src});mask-image:url(${src})"></div>`; }
     h += `<div class="mspace ${sp.shared ? 'shared' : ''} ${t ? 'tgt' : ''} ${hl ? 'hl' : ''}" data-k="space:${sp.id}" style="left:${x - R}px;top:${y - R}px;width:${2 * R}px;height:${2 * R}px" title="${esc(`${REGION_FR[sp.region]} – sous-région ${sp.sub}\n${sp.g.map(g => GROUP_FR[g]).join(' / ')}${sp.shared ? ' (espace partagé)' : ''}\nBonus : ${bonusText(sp.b) || 'aucun'}${sp.cost ? '\nCoût : défausser ' + sp.cost[2] + (sp.cost[1] === 'c' ? ' carte' : ' flore') : ''}`)}">`;
     toks.forEach((tk, i) => {
-      const off = sp.shared ? [[-17, -17], [17, -17], [-17, 17], [17, 17], [0, 0], [-34, 0], [34, 0], [0, -34], [0, 34]][i % 9] : [0, 0];
-      const sz = sp.shared ? 44 : TOK_MAP, tt = tgt(`maptok:${sp.id}:${i}`);
+      const off = sp.shared ? [[-22, -22], [22, -22], [-22, 22], [22, 22], [0, 0], [-44, 0], [44, 0], [0, -44], [0, 44]][i % 9] : [0, 0];
+      const sz = TOK_MAP, tt = tgt(`maptok:${sp.id}:${i}`);
       h += `<span class="mtok ${tt ? 'tgt' : ''}" data-k="maptok:${sp.id}:${i}" style="left:${R + off[0] - sz / 2}px;top:${R + off[1] - sz / 2}px">${tokenImg(G.players[tk.p].color, tk.g, sz)}</span>`;
     });
     h += `</div>`;
