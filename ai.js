@@ -147,7 +147,7 @@ async function simActions(G, p, acts, W) {
   const g = cloneG(G); hideFuture(g);
   Object.defineProperty(g, '_sim', { enumerable: false, writable: true, value: async spec => quickPick(g, spec) });
   const v0 = aiValueAbs(g, p, W); AI.stats.rollouts++;
-  try { for (const a of acts) { if (!(await doAction(g, p, a))) drawCards(g, p, 1); } } catch (e) { return -50; }
+  try { for (const a of acts) { if (!(await doAction(g, p, a))) await drawCards(g, p, 1); } } catch (e) { return -50; }
   return aiValueAbs(g, p, W) - v0;
 }
 // valeur pour le meneur de chaque emplacement + rotation

@@ -225,11 +225,12 @@ function renderPlayer(p) {
   for (const g of GROUPS) { const k = 'release:' + g, tt = tgt(k); h += `<span class="rel ${tt ? 'tgt' : ''} ${P.release[g] ? '' : 'zero'}" data-k="${k}" data-a="${k}" title="${GROUP_FR[g]} dans la zone de libération">${tokenImg(P.color, g, 34)}<b>${P.release[g]}</b></span>`; }
   h += `</div><div class="relflora ${P.rflora ? '' : 'zero'}" data-a="relflora" title="Flore dans la zone de libération">${tokenImg(P.color, 'flora', 40)}<b>${P.rflora}</b></div></div>`;
   h += `<div class="badges">${GROUPS.map(g => `<span title="Badges ${GROUP_FR[g]}">${GROUP_SHORT[g]} <b>${badgeCount(G, p, g)}</b></span>`).join('')}<span title="Cartes en danger" class="endg">En danger <b>${badgeCount(G, p, 'end')}</b></span></div></div>${columnHTML(P, 'S')}</div>`;
-  const showHand = G.over || (NETG ? p === NETG.mySeat : !P.ai);
+  const showHand = canSeeHand(p);
   h += `<div class="hand"><div class="coltitle">Main (${P.hand.length}/10)</div>`;
   h += showHand ? P.hand.map(id => cardHTML(id, 92, P, 'hand:' + id)).join('') : `<div class="hidden">${P.ai ? 'Main de l\u2019IA cachée' : 'Main de ' + esc(P.name) + ' cachée'}</div>`;
   return h + `</div>`;
 }
+function canSeeHand(p) { const P = G.players[p]; return G.over || (NETG ? p === NETG.mySeat : !P.ai); }
 function renderPlayers() {
   $('#ptabs').innerHTML = G.players.map((P, p) => `<button class="ptab ${p === viewP ? 'on' : ''}" data-view="${p}" style="border-color:${PLAYER_COLORS[P.color].css}">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''} <b>${P.bp}</b> PB · ${P.hand.length} c.</button>`).join('');
   $('#parea').innerHTML = renderPlayer(viewP);
@@ -313,12 +314,38 @@ async function playAnim(ev) {
     const an = f.animate([{ left: ra.left + 'px', top: ra.top + 'px', width: ra.width + 'px' }, { left: rb.left + 'px', top: rb.top + 'px', width: rb.width + 'px' }], { duration: 600, easing: 'ease-in-out', fill: 'forwards' });
     await an.finished; f.remove(); return;
   }
+  if (ev.t === 'draw') {
+    // dos de carte qui arrive de l'extérieur de l'écran jusque dans la main, puis se retourne
+    let tl, tt, tw = 92, flip = false;
+    const hand = viewP === ev.p ? document.querySelector('#parea .hand') : null;
+    if (hand) {
+      const hr = hand.getBoundingClientRect(), cards = hand.querySelectorAll('img.card');
+      if (cards.length) {
+        const r = cards[cards.length - 1].getBoundingClientRect(); tw = r.width; tl = r.right + 6; tt = r.top;
+        if (tl + tw > hr.right) { tl = cards[0].getBoundingClientRect().left; tt = r.bottom + 6; }
+      } else { tl = hr.left + 8; tt = hr.top + 26; }
+      flip = canSeeHand(ev.p);
+    } else {
+      const tab = document.querySelector(`.ptab[data-view="${ev.p}"]`); if (!tab) return;
+      const r = tab.getBoundingClientRect(); tw = 34; tl = r.left + r.width / 2 - tw / 2; tt = r.top - 4;
+    }
+    const f = document.createElement('img'); f.src = 'img/cards/back.webp'; f.className = 'flycard'; document.body.appendChild(f);
+    const sw = 120, sl = innerWidth + 30, st = Math.max(70, Math.min(innerHeight - 240, tt - 120));
+    await f.animate([{ left: sl + 'px', top: st + 'px', width: sw + 'px', transform: 'rotate(18deg)' }, { left: tl + 'px', top: tt + 'px', width: tw + 'px', transform: 'rotate(0deg)' }], { duration: 430, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).finished;
+    if (flip && ev.id != null) {
+      await f.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 110, easing: 'ease-in', fill: 'forwards' }).finished;
+      f.src = cardSrc(ev.id);
+      await f.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 130, easing: 'ease-out', fill: 'forwards' }).finished;
+      await sleep(60);
+    }
+    f.remove(); return;
+  }
   if (ev.t === 'cardback') {
     const card = anchor(`col:${ev.col}:${ev.idx}`); if (!card) return;
     const img = card.tagName === 'IMG' ? card : card.querySelector('img'); if (!img) return;
     const r0 = card.getBoundingClientRect(), w0 = img.getBoundingClientRect().width, h0 = w0 * 477 / 303;
     const stack = card.closest('.stackcol'), top = stack ? stack.getBoundingClientRect() : r0;
-    const W = 230, H = W * 477 / 303, cx = r0.left + r0.width / 2, cy = r0.top + Math.min(r0.height, h0) / 2;
+    const W = Math.round(w0 + (230 - w0) / 2), H = W * 477 / 303, cx = r0.left + r0.width / 2, cy = r0.top + Math.min(r0.height, h0) / 2;
     const f = document.createElement('div'); f.className = 'flyback ' + ev.kind;
     f.innerHTML = `<img src="${img.getAttribute('src')}"><span class="hl"></span>`;
     document.body.appendChild(f);
@@ -328,7 +355,7 @@ async function playAnim(ev) {
     await f.animate([{ left: r0.left + 'px', top: startTop + 'px', width: w0 + 'px' }, { left: tx + 'px', top: ty + 'px', width: W + 'px' }], { duration: 380, easing: 'ease-out', fill: 'forwards' }).finished;
     f.classList.add('lit'); await sleep(650);
     let tokFrom = null;
-    if (ev.kind === 'rep') { const r = f.getBoundingClientRect(); tokFrom = [r.left + r.width * 0.88, r.top + r.width * 0.09]; }
+    if (ev.kind === 'rep') { const r = f.getBoundingClientRect(); tokFrom = [r.left + r.width * 0.87, r.top + r.height * 0.075]; }
     if (ev.kind === 'rep' && ev.g) {
       const w = P.wheels[ev.col], i = w.findIndex(x => !x), slot = i >= 0 ? document.querySelector(`[data-a="wslot:${ev.col}:${i}"]`) : null;
       if (slot) await flyToken(tokenImg(P.color, ev.g, 44), tokFrom, center(slot), 650, 1, center(slot)[2] / 44);
@@ -442,7 +469,7 @@ function renderHome() {
   let pr = {}; try { pr = JSON.parse(localStorage.getItem('ar_prefs') || '{}'); } catch (e) { }
   const nAI = pr.n || 1, lvl = pr.lvl || 'normale', ext = { symb: pr.symb ?? true, adv: !!pr.adv, six: !!pr.six, asym: !!pr.asym };
   const chip = (id, on, t, sub) => `<label class="xchip"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${t}</b><small>${sub}</small></span></label>`;
-  $('#home').innerHTML = `<div class="mhero"><img class="logo" src="img/logo.webp" alt="ARCTICA"><p class="tagline">Mod de test · jeu de base + booster Symbiotic</p></div>
+  $('#home').innerHTML = `<div class="mhero"><img class="logo" src="img/logo.webp" alt="ARCTICA"></div>
   <div class="hgrid">
     <div class="hcol">
       <div class="mcard online"><h2><span class="mic">🌐</span>Jouer en ligne</h2>
@@ -450,8 +477,8 @@ function renderHome() {
         <button class="big" id="goOnline">Entrer dans le salon</button></div>
       ${sv ? `<button class="hresume" id="goResume"><span class="play">▶</span><span><b>Reprendre la partie</b><br><small>${sv.G.players.map(P => esc(P.name)).join(', ')} · manche ${Math.min(sv.G.round, 4)}, tour ${Math.min(sv.G.turn + 1, 5)}</small></span></button>` : ''}
       <div class="htiles">
-        <button class="htile" id="goCards"><img src="img/cards/146.webp" alt="">Voir les cartes</button>
-        <button class="htile" id="goRules"><img src="img/act_ability.webp" alt="">Résumé des règles</button>
+        <button class="htile" id="goCards"><img src="img/cards/back.webp" alt="">Voir les cartes</button>
+        <button class="htile" id="goRules"><img src="img/cog.webp" alt="">Résumé des règles</button>
       </div>
     </div>
     <div class="mcard ai"><h2><span class="mic">🤖</span>Partie contre l’IA</h2>

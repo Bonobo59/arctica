@@ -141,11 +141,12 @@ function newGame(opts) {
 }
 
 // ---------- primitives joueur ----------
-function drawCards(G, p, n) {
+async function drawCards(G, p, n) {
   const P = G.players[p]; let got = 0;
   for (let i = 0; i < n; i++) {
     if (P.hand.length >= 10) break;
     if (!G.deck.length) { if (!G.discard.length) break; G.deck = shuffle(G, G.discard); G.discard = []; log(G, 'La défausse est mélangée pour reformer la pioche.'); }
+    await UI.anim(G, { t: 'draw', p, id: G.deck[G.deck.length - 1] });
     P.hand.push(G.deck.pop()); got++;
   }
   if (got) log(G, `${pname(G, p)} pioche ${got} carte${got > 1 ? 's' : ''}${got < n ? ' (limite de 10)' : ''}.`);
@@ -215,7 +216,7 @@ async function runEffects(G, p, effs, ctx = {}) {
       case 'token': if (ctx.card) { if (addFauna(G, p, CARD[ctx.card].col, CARD[ctx.card].group)) log(G, `${pname(G, p)} ajoute un jeton ${GROUP_FR[CARD[ctx.card].group]} à sa roue.`); } break;
       case 'wheel': await clickWheels(G, p, e.n); break;
       case 'flora': { let k = 0; for (let i = 0; i < e.n; i++) if (addFlora(G, p)) k++; log(G, `${pname(G, p)} place ${k} flore${k < e.n ? ` (sur ${e.n})` : ''}.`); break; }
-      case 'draw': drawCards(G, p, e.n); break;
+      case 'draw': await drawCards(G, p, e.n); break;
       case 'bp': gainBP(G, p, e.n); break;
       case 'mig': await doMigration(G, p, e.n); break;
       case 'act': await activateColumn(G, p, e.col, ctx); break;
@@ -230,7 +231,7 @@ async function runEffects(G, p, effs, ctx = {}) {
         if (P.hand.length < e.n || !(await yesNo(G, p, `Défausser ${e.n} carte${e.n > 1 ? 's' : ''} pour : ${ctx.rest || 'la suite'} ?`))) { log(G, `${pname(G, p)} ne paie pas : effets suivants ignorés.`); return; }
         discardCards(G, p, await chooseCards(G, p, e.n, `Choisissez ${e.n} carte(s) à défausser`)); break;
       case 'bpPer': { let v = e.n * badgeCount(G, p, e.badge); if (e.max) v = Math.min(v, e.max); gainBP(G, p, v, `badges ${GROUP_FR[e.badge]}`); break; }
-      case 'drawPer': { let v = e.n * badgeCount(G, p, e.badge); if (e.max) v = Math.min(v, e.max); drawCards(G, p, v); break; }
+      case 'drawPer': { let v = e.n * badgeCount(G, p, e.badge); if (e.max) v = Math.min(v, e.max); await drawCards(G, p, v); break; }
       case 'six': {
         const t = ctx.ringToken;
         if (t && P.hand.length && await yesNo(G, p, 'Banquise 6 : défausser 1 carte pour ramener ce jeton dans votre zone de libération et gagner 3 PB ?')) {
@@ -438,7 +439,7 @@ async function placeToken(G, p, g, sid) {
 async function doAction(G, p, a) {
   switch (a) {
     case 'fauna': return playFauna(G, p, 0, { optional: false });
-    case 'discovery': drawCards(G, p, 2); return true;
+    case 'discovery': await drawCards(G, p, 2); return true;
     case 'flora': await runEffects(G, p, [{ t: 'flora', n: 2 }]); return true;
     case 'wheels2': await clickWheels(G, p, 2); return true;
     case 'wheelmig': await clickWheels(G, p, 1); await doMigration(G, p, 1); return true;
@@ -446,7 +447,7 @@ async function doAction(G, p, a) {
     case 'ability': case 'repro': {
       const P = G.players[p];
       const col = await ask(G, { p, title: a === 'ability' ? 'Habileté : quelle colonne ?' : 'Reproduction : quelle colonne ?', targets: { 'col:L:0': 'L', 'col:S:0': 'S' }, options: [{ v: 'L', label: 'Colonne longue : ' + cardLabel(P.cols.L[0]) }, { v: 'S', label: 'Colonne courte : ' + cardLabel(P.cols.S[0]) }] });
-      if (a === 'ability') await activateColumn(G, p, col); else { await reproduceColumn(G, p, col); drawCards(G, p, 1); }
+      if (a === 'ability') await activateColumn(G, p, col); else { await reproduceColumn(G, p, col); await drawCards(G, p, 1); }
       return true;
     }
     case 'colony': return colonize(G, p);
@@ -466,7 +467,7 @@ async function step0(G) {
     const p = G.step;
     const P = G.players[p];
     if (G.opts.advanced) {
-      drawCards(G, p, 8);
+      await drawCards(G, p, 8);
       if (G.opts.asym && G.asymDeck && G.asymDeck.length) {
         const three = G.asymDeck.splice(0, 3);
         const id = await ask(G, { p, kind: 'asym', title: 'Générations asymétriques : choisissez 1 carte Génération parmi ces 3', cards: three.map(i => 'A' + i), targets: Object.fromEntries(three.map(i => ['asym:' + i, i])) });
@@ -474,7 +475,7 @@ async function step0(G) {
         log(G, `${pname(G, p)} prend une Génération ${ASYM[id].col === 'L' ? 'longue' : 'courte'} asymétrique (n°${id}).`);
       }
       let ok = P.hand.filter(id => !CARD[id].pre.length && P.hand.length - 1 >= CARD[id].cost);
-      while (!ok.length) { G.discard.push(...P.hand.splice(0)); drawCards(G, p, 8); ok = P.hand.filter(id => !CARD[id].pre.length && P.hand.length - 1 >= CARD[id].cost); }
+      while (!ok.length) { G.discard.push(...P.hand.splice(0)); await drawCards(G, p, 8); ok = P.hand.filter(id => !CARD[id].pre.length && P.hand.length - 1 >= CARD[id].cost); }
       for (;;) {
         const id = await ask(G, { p, title: 'Mise en place avancée : cliquez votre première carte Faune', targets: Object.fromEntries(ok.map(x => ['hand:' + x, x])) });
         const cc = CARD[id], idx = P.hand.indexOf(id);
@@ -488,7 +489,7 @@ async function step0(G) {
         }
         discardCards(G, p, disc); P.startCard = id; break;
       }
-    } else drawCards(G, p, 5);
+    } else await drawCards(G, p, 5);
     const c = CARD[P.startCard];
     if (!G.opts.advanced) P.cols[c.col].unshift(c.id);
     const six = G.ring.ice.indexOf(6);
@@ -532,12 +533,12 @@ async function step0(G) {
         const i = rest.length === 1 ? 0 : await ask(G, { p, title: rest.length === 2 ? 'Meneur : cliquez l\'action à faire en premier' : 'Meneur : action suivante', boxes: true, options: rest.map((a, k) => ({ v: k, label: ACTION_FR[a], icons: [a] })) });
         if (rest.length === 1) await ask(G, { p, title: 'Meneur : il reste cette action', boxes: true, options: [{ v: 0, label: ACTION_FR[rest[0]], icons: [rest[0]] }] });
         const act = rest.splice(i, 1)[0];
-        if (!(await doAction(G, p, act))) { log(G, `${pname(G, p)} ne peut pas faire ${ACTION_FR[act]} et pioche 1 carte.`); drawCards(G, p, 1); }
+        if (!(await doAction(G, p, act))) { log(G, `${pname(G, p)} ne peut pas faire ${ACTION_FR[act]} et pioche 1 carte.`); await drawCards(G, p, 1); }
       }
     } else {
       const opts = [...new Set(G.avail)].map(a => ({ v: a, label: ACTION_FR[a], icons: [a] }));
       const a = await ask(G, { p, title: 'Choisissez une des actions du meneur, ou piochez 1 carte', boxes: true, options: [...opts, { v: null, label: 'Piocher 1 carte', icons: ['draw1'] }] });
-      if (!a || !(await doAction(G, p, a))) { log(G, `${pname(G, p)} ${a ? 'ne peut pas faire ' + ACTION_FR[a] + ' et' : ''} pioche 1 carte.`); drawCards(G, p, 1); }
+      if (!a || !(await doAction(G, p, a))) { log(G, `${pname(G, p)} ${a ? 'ne peut pas faire ' + ACTION_FR[a] + ' et' : ''} pioche 1 carte.`); await drawCards(G, p, 1); }
     }
     G.step++;
     if (G.step >= n) {
