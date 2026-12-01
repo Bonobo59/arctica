@@ -39,7 +39,8 @@ const UI = {
 };
 function answer(v) { if (!pending) return; if (pending.net) return netAnswer(v); const r = pending.resolve; pending = null; AI.record(v); r(v); }
 const AI_DELAY = 550;
-function tgt(key) { if (!pending || pending.ai || pending.wait || !key) return null; const T = pending.spec.targets || {}; return key in T ? { v: T[key] } : null; }
+let RP = null; // plateau joueur en cours de rendu (les cibles ne s'affichent que sur celui du joueur qui choisit)
+function tgt(key) { if (!pending || pending.ai || pending.wait || !key) return null; if (RP != null && pending.spec.p != null && RP !== pending.spec.p) return null; const T = pending.spec.targets || {}; return key in T ? { v: T[key] } : null; }
 
 // ---------- cartes ----------
 function cardSrc(ref, P) {
@@ -104,7 +105,7 @@ function renderBoard() {
   // plateau d'action
   h += `<img class="abimg" src="img/actionboard.webp" style="left:${BC - 385}px;top:${BC - 385}px;width:770px">`;
   const hiW = pending && pending.spec.wheels ? pending.spec.wheels : [];
-  WHEEL_POS.forEach(([x, y], w) => { h += `<img class="awheel ${hiW.includes(w) ? 'hi' : ''}" data-w="${w}" src="img/wheel${w}.webp" style="left:${BC - 385 + x - 66}px;top:${BC - 385 + y - 66}px;transform:rotate(${G.wheelsRot[w] * 90}deg)">`; });
+  WHEEL_POS.forEach(([x, y], w) => { h += `<img class="awheel ${hiW.includes(w) ? 'hi' : ''}" data-w="${w}" src="img/wheel${w}.webp" style="left:${BC - 385 + x - 76}px;top:${BC - 385 + y - 76}px;transform:rotate(${G.wheelsRot[w] * 90}deg)">`; });
   ACTION_SPACES.forEach((sp, i) => {
     const x = BC - 385 + sp.pos[0], y = BC - 385 + sp.pos[1], t = tgt('aspace:' + i);
     let inner = '';
@@ -121,7 +122,7 @@ function renderBoard() {
       const [x, y] = WHEEL_POS[w], cx = BC - 385 + x, cy = BC - 385 + y;
       h += `<svg class="rotsvg" viewBox="0 0 220 220" style="left:${cx - 110}px;top:${cy - 110}px">`;
       for (const [k, o] of list) {
-        const d = o.v[1], a0 = d > 0 ? 35 : 325, a1 = d > 0 ? 145 : 215, R = 86;
+        const d = o.v[1], a0 = d > 0 ? 35 : 325, a1 = d > 0 ? 145 : 215, R = 93;
         const [x0, y0] = P(a0, R), [x1, y1] = P(a1, R), t = a1 * Math.PI / 180, tx = d > 0 ? Math.cos(t) : -Math.cos(t), ty = d > 0 ? Math.sin(t) : -Math.sin(t);
         const nx = -ty, ny = tx, hx = x1 + tx * 22, hy = y1 + ty * 22;
         h += `<g class="rot tgt" data-k="${k}"><title>${esc(`${d > 0 ? 'Sens horaire' : 'Sens antihoraire'} → ${ACTION_FR[o.acts[0]]} + ${ACTION_FR[o.acts[1]]}`)}</title>
@@ -183,9 +184,11 @@ function renderMaj() {
   el.innerHTML = regs.map(r => {
     const { cnt, pts, vals } = majorityPreview(G, r, R);
     const order = [...G.players.keys()].filter(q => cnt[q]).sort((a, b) => cnt[b] - cnt[a] || a - b);
-    return `<div class="majbox ${MAJ_POS[r]} r-${r}" title="${esc(`Majorité ${REGION_FR[r]} en fin de manche ${R}` + (order.length ? ' — ' + order.map(q => `${G.players[q].name} : ${cnt[q]} jeton(s) → ${pts[q]} PB`).join(', ') : ''))}">
-      <div class="mline"><img class="mreg" src="img/maj_${r}.webp" alt="${REGION_FR[r]}">${vals.map(v => `<span class="pvb sm"><b>${v}</b></span>`).join('')}</div>
-      <div class="mline toks">${order.map(q => blankToken(G.players[q].color, cnt[q], 36)).join('') || '<span class="mnone">—</span>'}</div></div>`;
+    // une colonne par place : le jeton du joueur sous le logo PV de sa place ; en cas d'égalité, la valeur affichée est la valeur partagée
+    const cols = vals.map((v, k) => { const q = order[k]; return { v: q != null ? pts[q] : v, q, tie: q != null && pts[q] !== v }; });
+    return `<div class="majbox ${MAJ_POS[r]} r-${r}" data-maj="${r}" title="${esc(`Majorité ${REGION_FR[r]} en fin de manche ${R}` + (order.length ? ' — ' + order.map(q => `${G.players[q].name} : ${cnt[q]} jeton(s) → ${pts[q]} PB`).join(', ') : ''))}">
+      <img class="mreg" src="img/maj_${r}.webp" alt="${REGION_FR[r]}">
+      ${cols.map((c, k) => `<span class="mcol"><span class="pvb sm ${c.tie ? 'tie' : ''}" data-a="majpv:${r}:${k}"><b>${c.v}</b></span>${c.q != null ? blankToken(G.players[c.q].color, cnt[c.q], 34) : '<span class="mslot"></span>'}</span>`).join('')}</div>`;
   }).join('');
 }
 function blankToken(color, n, size = 46) {
@@ -217,6 +220,7 @@ function columnHTML(P, col) {
   return h + `</div></div>`;
 }
 function renderPlayer(p) {
+  RP = p;
   const P = G.players[p], s = PB_SCALE;
   let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => `<span class="rtok2 ${P.supply[g] ? '' : 'empty'}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>`).join('')}<span class="rtok2 flora" title="Flore générale (commune)">${tokenImg(P.color, 'flora', 30)}<b>${G.flora}</b></span><span class="rlabel score">${P.bp} PB</span></div>`;
   h += `<div class="pmain">${columnHTML(P, 'L')}<div class="pboard"><div class="plateau" style="width:${973 * s}px;height:${725 * s}px">`;
@@ -224,16 +228,31 @@ function renderPlayer(p) {
   h += `<div class="release">`;
   for (const g of GROUPS) { const k = 'release:' + g, tt = tgt(k); h += `<span class="rel ${tt ? 'tgt' : ''} ${P.release[g] ? '' : 'zero'}" data-k="${k}" data-a="${k}" title="${GROUP_FR[g]} dans la zone de libération">${tokenImg(P.color, g, 34)}<b>${P.release[g]}</b></span>`; }
   h += `</div><div class="relflora ${P.rflora ? '' : 'zero'}" data-a="relflora" title="Flore dans la zone de libération">${tokenImg(P.color, 'flora', 40)}<b>${P.rflora}</b></div></div>`;
-  h += `<div class="badges">${GROUPS.map(g => `<span title="Badges ${GROUP_FR[g]}">${GROUP_SHORT[g]} <b>${badgeCount(G, p, g)}</b></span>`).join('')}<span title="Cartes en danger" class="endg">En danger <b>${badgeCount(G, p, 'end')}</b></span></div></div>${columnHTML(P, 'S')}</div>`;
+  h += `<div class="badges">${GROUPS.map(g => `<span title="Badges ${GROUP_FR[g]}" class="${badgeCount(G, p, g) ? '' : 'none'}"><img src="img/badge_${g}.webp" alt="${GROUP_SHORT[g]}"><b>${badgeCount(G, p, g)}</b></span>`).join('')}<span title="Cartes en danger" class="${badgeCount(G, p, 'end') ? '' : 'none'}"><img src="img/badge_end.webp" alt="En danger"><b>${badgeCount(G, p, 'end')}</b></span></div></div>${columnHTML(P, 'S')}</div>`;
   const showHand = canSeeHand(p);
-  h += `<div class="hand"><div class="coltitle">Main (${P.hand.length}/10)</div>`;
-  h += showHand ? P.hand.map(id => cardHTML(id, 92, P, 'hand:' + id)).join('') : `<div class="hidden">${P.ai ? 'Main de l\u2019IA cachée' : 'Main de ' + esc(P.name) + ' cachée'}</div>`;
+  const payBtn = pending && !pending.ai && !pending.wait && pending.spec.multi && pending.spec.p === p ? (multiSel.length === pending.spec.multi ? `<button class="paybtn" data-multi="1">Valider le paiement</button>` : `<span class="payhint">Sélectionnez ${pending.spec.multi} carte${pending.spec.multi > 1 ? 's' : ''} (${multiSel.length}/${pending.spec.multi})</span>`) : '';
+  h += `<div class="hand"><div class="coltitle">Main (${P.hand.length}/10) ${payBtn}</div>`;
+  h += showHand ? P.hand.map(id => { const c = cardHTML(id, 92, P, 'hand:' + id); return G.phase !== 'setup' && !G.over && !(prereqOk(G, p, CARD[id]) && P.hand.length - 1 >= CARD[id].cost) ? `<span class="hwrap" title="Carte injouable pour l’instant">${c}<i class="nox">✕</i></span>` : c; }).join('') : `<div class="hidden">${P.ai ? 'Main de l\u2019IA cachée' : 'Main de ' + esc(P.name) + ' cachée'}</div>`;
   return h + `</div>`;
 }
 function canSeeHand(p) { const P = G.players[p]; return G.over || (NETG ? p === NETG.mySeat : !P.ai); }
+function mySeat() { return NETG ? Math.max(0, NETG.mySeat) : Math.max(0, G.players.findIndex(P => !P.ai)); }
+function boardOrder() { const me = mySeat(); return [me, ...G.players.map((_, i) => i).filter(i => i !== me)]; }
+function statBox(p) {
+  const P = G.players[p], rel = GROUPS.filter(g => P.release[g] > 0);
+  return `<button class="pstat ${pending && pending.spec.p === p ? 'act' : ''}" data-view="${p}" style="--pc:${PLAYER_COLORS[P.color].css}">
+    <span class="psn">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''}</span><span class="psb">${P.bp} PB</span>
+    <span class="psrow"><span class="psrel" title="Zone de libération">${rel.map(g => `<i title="${GROUP_FR[g]}">${tokenImg(P.color, g, 24)}<b>${P.release[g]}</b></i>`).join('')}${P.rflora ? `<i title="Flore">${tokenImg(P.color, 'flora', 24)}<b>${P.rflora}</b></i>` : ''}${!rel.length && !P.rflora ? '<em>libération vide</em>' : ''}</span>
+    <i class="psi" data-a="phand:${p}" title="Cartes en main"><img src="img/ic_hand.webp" alt=""><b>${P.hand.length}</b></i><i class="psi" title="Animaux en danger dans les colonnes"><img src="img/badge_end.webp" alt=""><b>${badgeCount(G, p, 'end')}</b></i></span></button>`;
+}
 function renderPlayers() {
-  $('#ptabs').innerHTML = G.players.map((P, p) => `<button class="ptab ${p === viewP ? 'on' : ''}" data-view="${p}" style="border-color:${PLAYER_COLORS[P.color].css}">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''} <b>${P.bp}</b> PB · ${P.hand.length} c.</button>`).join('');
-  $('#parea').innerHTML = renderPlayer(viewP);
+  $('#ptabs').innerHTML = `<div class="pstats">${G.players.map((_, p) => statBox(p)).join('')}</div>`;
+  const me = mySeat();
+  $('#parea').innerHTML = boardOrder().map(p => {
+    const P = G.players[p];
+    return `<div class="pb ${p === me ? 'me' : 'opp'}" data-p="${p}">${p === me ? '' : `<div class="pbhead" style="--pc:${PLAYER_COLORS[P.color].css}">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''} · ${P.bp} PB</div>`}${renderPlayer(p)}</div>`;
+  }).join('');
+  RP = null;
 }
 
 // ---------- invite ----------
@@ -253,8 +272,7 @@ function renderPrompt() {
   if (s.cards) h += `<div class="qcards">${s.cards.map(r => `<img class="card zoomable tgt" data-k="asym:${r.slice(1)}" src="${cardSrc(r)}" data-tip="${esc(cardTip(r))}" alt="">`).join('')}</div>`;
   if (s.targets && Object.keys(s.targets).length && !s.rot) h += `<div class="hint">${s.multi ? `Sélectionnez ${s.multi} carte(s) (${multiSel.length}/${s.multi})` : 'Cliquez un élément surligné'}</div>`;
   h += `<div class="opts ${s.boxes ? 'boxes' : ''}">`;
-  if (s.multi && multiSel.length === s.multi) h += `<button class="opt primary" data-multi="1">Valider le paiement</button>`;
-  (s.options || []).forEach((o, i) => { h += `<button class="opt ${s.boxes ? 'box' : ''} ${o.primary ? 'primary' : ''} ${o.icons ? 'wicon' : ''}" data-opt="${i}">${o.icons ? `<span class="icos">${o.icons.map(a => `<img src="img/act_${a}.webp" alt="">`).join('')}</span>` : ''}<span>${esc(o.label)}</span></button>`; });
+  (s.options || []).forEach((o, i) => { h += `<button class="opt ${s.boxes ? 'box' : ''} ${o.primary ? 'primary' : ''} ${o.icons ? 'wicon' : ''} ${o.disabled ? 'dis' : ''}" ${o.disabled ? 'disabled title="Action impossible"' : `data-opt="${i}"`}>${o.icons ? `<span class="icos">${o.icons.map(a => `<img src="img/act_${a}.webp" alt="">`).join('')}</span>` : ''}<span>${esc(o.label)}</span></button>`; });
   el.innerHTML = h + `</div>`;
 }
 function renderLog() { $('#log').innerHTML = G.log.slice(-150).map(l => `<div>${l}</div>`).join(''); $('#log').scrollTop = 1e9; }
@@ -277,21 +295,24 @@ async function flyToken(html, from, to, ms = 650, sizeFrom, sizeTo) {
   await a.finished; f.remove();
 }
 async function playAnim(ev) {
-  if (ev.p != null && viewP !== ev.p && ['wheel', 'fly', 'card', 'cardback'].includes(ev.t)) { viewP = ev.p; }
   render();
+  const root = ev.p != null ? document.querySelector(`.pb[data-p="${ev.p}"]`) : null;
+  const q = sel => (root && root.querySelector(sel)) || document.querySelector(sel);
+  const anchor = key => (root && (root.querySelector(`[data-a="${key}"]`) || root.querySelector(`[data-k="${key}"]`))) || document.querySelector(`[data-a="${key}"]`) || document.querySelector(`[data-k="${key}"]`);
+  if (root && ['wheel', 'card', 'cardback', 'draw'].includes(ev.t)) { const r = root.getBoundingClientRect(); if (r.top > innerHeight - 120 || r.bottom < 120) { root.scrollIntoView({ block: 'nearest' }); await sleep(80); } }
   const P = G.players[ev.p];
   if (ev.t === 'wheel') {
     const outs = [];
     for (const col of ['L', 'S']) { const w = P.wheels[col], t = w[w.length - 1]; if (t) outs.push({ col, t, i: w.length - 1 }); }
     const anims = [];
     for (const k of ['A', 'L', 'S', 'T']) {
-      const el = document.querySelector(`.gear[data-gear="${k}"]`); if (!el) continue;
+      const el = q(`.gear[data-gear="${k}"]`); if (!el) continue;
       const g = GEARS[k], r0 = (P.clicks || 0) * g.step * g.dir;
       anims.push(el.animate([{ transform: `rotate(${r0}deg)` }, { transform: `rotate(${r0 + g.step * g.dir}deg)` }], { duration: 700, easing: 'ease-in-out', fill: 'forwards' }).finished);
     }
     await Promise.all(anims);
     await Promise.all(outs.map(async o => {
-      const slot = document.querySelector(`[data-a="wslot:${o.col}:${o.i}"]`); if (!slot) return;
+      const slot = q(`[data-a="wslot:${o.col}:${o.i}"]`); if (!slot) return;
       const from = center(slot), dest = anchor(o.t.k === 'flora' ? 'relflora' : 'release:' + o.t.g); if (!dest) return;
       slot.style.visibility = 'hidden';
       const sz = from[2];
@@ -317,7 +338,7 @@ async function playAnim(ev) {
   if (ev.t === 'draw') {
     // dos de carte qui arrive de l'extérieur de l'écran jusque dans la main, puis se retourne
     let tl, tt, tw = 92, flip = false;
-    const hand = viewP === ev.p ? document.querySelector('#parea .hand') : null;
+    const hand = root && canSeeHand(ev.p) ? root.querySelector('.hand') : null;
     if (hand) {
       const hr = hand.getBoundingClientRect(), cards = hand.querySelectorAll('img.card');
       if (cards.length) {
@@ -326,7 +347,7 @@ async function playAnim(ev) {
       } else { tl = hr.left + 8; tt = hr.top + 26; }
       flip = canSeeHand(ev.p);
     } else {
-      const tab = document.querySelector(`.ptab[data-view="${ev.p}"]`); if (!tab) return;
+      const tab = document.querySelector(`[data-a="phand:${ev.p}"]`); if (!tab) return;
       const r = tab.getBoundingClientRect(); tw = 34; tl = r.left + r.width / 2 - tw / 2; tt = r.top - 4;
     }
     const f = document.createElement('img'); f.src = 'img/cards/back.webp'; f.className = 'flycard'; document.body.appendChild(f);
@@ -357,7 +378,7 @@ async function playAnim(ev) {
     let tokFrom = null;
     if (ev.kind === 'rep') { const r = f.getBoundingClientRect(); tokFrom = [r.left + r.width * 0.87, r.top + r.height * 0.075]; }
     if (ev.kind === 'rep' && ev.g) {
-      const w = P.wheels[ev.col], i = w.findIndex(x => !x), slot = i >= 0 ? document.querySelector(`[data-a="wslot:${ev.col}:${i}"]`) : null;
+      const w = P.wheels[ev.col], i = w.findIndex(x => !x), slot = i >= 0 ? q(`[data-a="wslot:${ev.col}:${i}"]`) : null;
       if (slot) await flyToken(tokenImg(P.color, ev.g, 44), tokFrom, center(slot), 650, 1, center(slot)[2] / 44);
     }
     f.classList.remove('lit');
@@ -382,9 +403,11 @@ document.addEventListener('mouseover', e => {
   clearTimeout(zoomT);
   zoomT = setTimeout(() => {
     const z = $('#zoom'), r = el.getBoundingClientRect(), W = 300, H = 472;
-    z.innerHTML = `<img src="${el.getAttribute('src')}" width="${W}" height="${H}"><pre>${el.dataset.tip || ''}</pre>`;
+    const src = el.getAttribute('src'), gm = src.match(/(G[LS]|A\d+)-(front|back)\.webp$/);
+    const other = gm ? `<div class="zother"><span>${gm[2] === 'front' ? 'Face retournée' : 'Face de départ'}</span><div style="background-image:url(${src.replace(/-(front|back)\.webp$/, gm[2] === 'front' ? '-back.webp' : '-front.webp')})"></div></div>` : '';
+    z.innerHTML = `<img src="${src}" width="${W}" height="${H}">${other}<pre>${el.dataset.tip || ''}</pre>`;
     let x = r.right + 12; if (x + W > innerWidth - 8) x = r.left - W - 12; if (x < 8) x = 8;
-    let y = Math.min(Math.max(8, r.top + r.height / 2 - H / 2), innerHeight - H - 160);
+    let y = Math.min(Math.max(8, r.top + r.height / 2 - H / 2), innerHeight - H - (gm ? 250 : 160));
     z.style.left = x + 'px'; z.style.top = Math.max(8, y) + 'px'; z.classList.add('on');
   }, 750);
 });
@@ -393,7 +416,7 @@ document.addEventListener('mousedown', () => { clearTimeout(zoomT); const z = $(
 
 // ---------- clics ----------
 document.addEventListener('click', e => {
-  const v = e.target.closest('[data-view]'); if (v) { viewP = +v.dataset.view; render(); return; }
+  const v = e.target.closest('[data-view]'); if (v) { const b = document.querySelector(`.pb[data-p="${v.dataset.view}"]`); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (pending && (pending.ai || pending.wait) && e.target.closest('[data-opt],[data-multi],.tgt[data-k]')) return;
   const o = e.target.closest('[data-opt]'); if (o && pending) { answer(pending.spec.options[+o.dataset.opt].v); return; }
   const m = e.target.closest('[data-multi]'); if (m && pending) { answer(multiSel.slice()); return; }

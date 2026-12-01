@@ -15,7 +15,7 @@ function bonusToEffects(b) {
   const out = [];
   for (const x of b) {
     if (!x) continue;
-    if (x === 'A') { out.push({ t: 'play', red: 0, full: true }); continue; }
+    if (x === 'A') { out.push({ t: 'rep', col: 'any' }); continue; } // reproduction d'une colonne au choix
     if (x === 'mv') { out.push({ t: 'move', col: 'any' }); continue; }
     if (x === 'six') { out.push({ t: 'six' }); continue; }
     const m = x.match(/^([dpwfm])(\d)$/); if (!m) continue;
@@ -28,7 +28,7 @@ function effText(e) {
     case 'token': return 'jeton du groupe';
     case 'wheel': return `roue ×${e.n}`; case 'flora': return `flore ×${e.n}`; case 'draw': return `${e.n} carte${e.n > 1 ? 's' : ''}`;
     case 'bp': return `${e.n} PB`; case 'mig': return `migration ×${e.n}`;
-    case 'act': return `habileté ${e.col === 'L' ? 'longue' : 'courte'}`; case 'rep': return `reproduction ${e.col === 'L' ? 'longue' : 'courte'}`;
+    case 'act': return `habileté ${e.col === 'L' ? 'longue' : 'courte'}`; case 'rep': return e.col === 'any' ? 'reproduction (colonne au choix)' : `reproduction ${e.col === 'L' ? 'longue' : 'courte'}`;
     case 'move': return e.col === 'any' ? 'déplacer une carte' : `déplacer ${e.col === 'L' ? 'longue' : 'courte'}`;
     case 'devour': return 'prédateur'; case 'play': return e.red ? `jouer une carte −${e.red}` : 'jouer une carte';
     case 'payFlora': return `payer ${e.n} flore ⇒`; case 'payCards': return `défausser ${e.n} carte${e.n > 1 ? 's' : ''} ⇒`;
@@ -220,7 +220,11 @@ async function runEffects(G, p, effs, ctx = {}) {
       case 'bp': gainBP(G, p, e.n); break;
       case 'mig': await doMigration(G, p, e.n); break;
       case 'act': await activateColumn(G, p, e.col, ctx); break;
-      case 'rep': await reproduceColumn(G, p, e.col, ctx); break;
+      case 'rep': {
+        let col = e.col;
+        if (col === 'any') col = await ask(G, { p, title: 'Reproduction : quelle colonne ?', targets: { 'col:L:0': 'L', 'col:S:0': 'S' }, options: [{ v: 'L', label: 'Colonne longue : ' + cardLabel(P.cols.L[0]) }, { v: 'S', label: 'Colonne courte : ' + cardLabel(P.cols.S[0]) }] });
+        await reproduceColumn(G, p, col, ctx); break;
+      }
       case 'move': await moveCard(G, p, e.col); break;
       case 'devour': await devour(G, p, ctx); break;
       case 'play': await playFauna(G, p, e.red, { optional: true, depth: ctx.depth }); break;
@@ -388,6 +392,20 @@ function canAffordCost(G, p, cost) {
   if (!cost) return true; const m = cost.match(/^x([cf])(\d)$/), P = G.players[p];
   return m[1] === 'c' ? P.hand.length >= +m[2] : P.rflora >= +m[2];
 }
+// une action est-elle faisable ? (sinon elle est grisée et ne peut pas être choisie)
+function canDoAction(G, p, a) {
+  const P = G.players[p];
+  switch (a) {
+    case 'fauna': return canPlayAny(G, p, 0);
+    case 'migration': return G.ring.tokens.some(arr => arr.some(t => t.p === p));
+    case 'colony': {
+      if (P.rflora < 1) return false;
+      const M = buildMap(G);
+      return GROUPS.some(g => P.release[g] > 0 && Object.values(M.spaces).some(sp => sp.g.includes(g) && spaceFree(G, sp) && canAffordCost(G, p, sp.cost)));
+    }
+    default: return true;
+  }
+}
 async function colonize(G, p) {
   const P = G.players[p], M = buildMap(G);
   if (P.rflora < 1) { log(G, `${pname(G, p)} n'a pas de flore à défausser : colonisation impossible.`); return false; }
@@ -530,15 +548,20 @@ async function step0(G) {
     if (isLeader) {
       const rest = [...G.avail];
       while (rest.length) {
-        const i = rest.length === 1 ? 0 : await ask(G, { p, title: rest.length === 2 ? 'Meneur : cliquez l\'action à faire en premier' : 'Meneur : action suivante', boxes: true, options: rest.map((a, k) => ({ v: k, label: ACTION_FR[a], icons: [a] })) });
-        if (rest.length === 1) await ask(G, { p, title: 'Meneur : il reste cette action', boxes: true, options: [{ v: 0, label: ACTION_FR[rest[0]], icons: [rest[0]] }] });
+        const okA = rest.map(a => canDoAction(G, p, a));
+        if (!okA.some(Boolean)) { for (const a of rest) log(G, `${pname(G, p)} ne peut pas faire ${ACTION_FR[a]}.`); break; }
+        let i;
+        if (rest.length === 2 && okA[0] && okA[1]) i = await ask(G, { p, title: 'Meneur : cliquez l\'action à faire en premier', boxes: true, options: rest.map((a, k) => ({ v: k, label: ACTION_FR[a], icons: [a] })) });
+        else if (rest.length === 2) { i = okA[0] ? 0 : 1; await ask(G, { p, title: 'Meneur : une seule action est possible', boxes: true, options: rest.map((a, k) => ({ v: k, label: ACTION_FR[a], icons: [a], disabled: !okA[k] })) }); }
+        else { i = 0; await ask(G, { p, title: 'Meneur : il reste cette action', boxes: true, options: [{ v: 0, label: ACTION_FR[rest[0]], icons: [rest[0]] }] }); }
         const act = rest.splice(i, 1)[0];
-        if (!(await doAction(G, p, act))) { log(G, `${pname(G, p)} ne peut pas faire ${ACTION_FR[act]} et pioche 1 carte.`); await drawCards(G, p, 1); }
+        if (!(await doAction(G, p, act))) log(G, `${pname(G, p)} ne fait pas ${ACTION_FR[act]}.`);
       }
     } else {
-      const opts = [...new Set(G.avail)].map(a => ({ v: a, label: ACTION_FR[a], icons: [a] }));
+      const opts = [...new Set(G.avail)].map(a => ({ v: a, label: ACTION_FR[a], icons: [a], disabled: !canDoAction(G, p, a) }));
       const a = await ask(G, { p, title: 'Choisissez une des actions du meneur, ou piochez 1 carte', boxes: true, options: [...opts, { v: null, label: 'Piocher 1 carte', icons: ['draw1'] }] });
-      if (!a || !(await doAction(G, p, a))) { log(G, `${pname(G, p)} ${a ? 'ne peut pas faire ' + ACTION_FR[a] + ' et' : ''} pioche 1 carte.`); await drawCards(G, p, 1); }
+      if (!a) { log(G, `${pname(G, p)} pioche 1 carte.`); await drawCards(G, p, 1); }
+      else if (!(await doAction(G, p, a))) log(G, `${pname(G, p)} ne fait pas ${ACTION_FR[a]}.`);
     }
     G.step++;
     if (G.step >= n) {

@@ -94,7 +94,8 @@
   .rtok2 b { position:absolute; right:-7px; bottom:-5px; background:#fff; border-radius:9px; padding:0 5px; font-size:11px; line-height:16px; box-shadow:0 1px 2px #0006; }
   .rtok2.empty { opacity:.3; }
   .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:center; margin-top:4px; font-size:11px; }
-  .badges span { background:#eef4f8; border-radius:10px; padding:1px 7px; }
+  .badges span { display:inline-flex; align-items:center; gap:3px; background:#eef4f8; border-radius:14px; padding:2px 8px 2px 3px; font-size:13px; }
+  .badges span img { width:22px; height:22px; } .badges span.none { opacity:.45; }
   .badges .endg { background:#fde3e3; }
   body.home-on #game, body.home-on #promptbar, body.home-on #log, body.home-on .ingame { display:none; }
   body:not(.home-on) #home { display:none; }
@@ -146,7 +147,7 @@
   #boardInner { position:absolute; left:0; top:0; z-index:0; width:1562px; height:1562px; transform-origin:0 0; }
   .layer { position:absolute; left:0; top:0; width:1562px; transform-origin:781px 781px; pointer-events:none; }
   .abimg { position:absolute; pointer-events:none; }
-  .awheel { position:absolute; width:132px; height:132px; pointer-events:none; filter:drop-shadow(0 4px 4px #0006); }
+  .awheel { position:absolute; width:152px; height:152px; pointer-events:none; filter:drop-shadow(0 4px 4px #0006); }
   .icetile { position:absolute; transform-origin:50% 0; background-image:url(img/ice.webp); background-repeat:no-repeat; pointer-events:none; filter:drop-shadow(0 2px 3px #0005); }
   .ringzone { position:absolute; width:300px; height:84px; transform-origin:50% 0; border-radius:0 0 40px 40px; }
   .ringzone.tgt { background:rgba(255,170,60,.45); box-shadow:0 0 0 5px var(--hot); cursor:pointer; animation:pulse 1.2s infinite; }
@@ -188,8 +189,11 @@
   .gear { position:absolute; transform-origin:50% 50%; pointer-events:none; }
   .gear > img { width:100%; height:100%; display:block; filter:drop-shadow(0 3px 3px #0005); }
   .wslot { position:absolute; display:flex; align-items:center; justify-content:center; pointer-events:auto; line-height:0; filter:drop-shadow(0 2px 2px #0007); }
-  .release { position:absolute; left:12%; top:7%; display:flex; flex-wrap:wrap; gap:4px; width:34%; }
-  .rel { position:relative; display:inline-block; line-height:0; }
+  .release { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
+  .rel { position:absolute; display:inline-block; line-height:0; transform:translate(-50%,-50%); pointer-events:auto; }
+  .rel[data-k="release:bird"] { left:15%; top:15%; } .rel[data-k="release:inv"] { left:31%; top:15%; }
+  .rel[data-k="release:fish"] { left:15%; top:33%; } .rel[data-k="release:land"] { left:31%; top:33%; }
+  .rel[data-k="release:mar"] { left:23%; top:24%; }
   .rel b, .relflora b { position:absolute; right:-6px; bottom:-4px; background:#fff; border-radius:9px; padding:0 6px; font-size:13px; line-height:18px; box-shadow:0 1px 2px #0006; }
   .rel.zero, .relflora.zero { visibility:hidden; }
   .relflora { position:absolute; left:8%; top:50%; line-height:0; }
@@ -198,7 +202,9 @@
   .coltitle { font-size:12px; font-weight:bold; margin-bottom:4px; }
   .stackcol { display:flex; flex-direction:column; }
   .card { border-radius:7px; box-shadow:0 2px 5px #0005; display:inline-block; margin:2px; vertical-align:top; }
-  .card.tgt { box-shadow:0 0 0 4px var(--hot), 0 0 12px 4px #ffb300; }
+  .card.tgt { box-shadow:0 0 0 2px var(--hot), 0 0 6px 1px #ffb300; }
+  .hwrap { position:relative; display:inline-block; }
+  .hwrap .nox { position:absolute; left:50%; top:-7px; transform:translateX(-50%); width:20px; height:20px; border-radius:50%; background:#c62828; color:#fff; font:700 13px/20px sans-serif; text-align:center; box-shadow:0 1px 4px #0006; pointer-events:none; }
   .card.sel { transform:translateY(-10px); box-shadow:0 0 0 4px #1f8a8a; }
   .banner { height:28px; overflow:hidden; border-radius:7px 7px 0 0; margin:0 2px -2px; box-shadow:0 -1px 3px #0004; }
   .banner img { display:block; }
@@ -285,6 +291,29 @@
   .qcards { display:flex; gap:12px; justify-content:center; margin:8px 0; }
   .qcards .card { width:150px; height:auto; border-radius:8px; cursor:pointer; }
   .asymg .apair { display:flex; gap:4px; } .asymg { grid-template-columns:repeat(auto-fill,minmax(260px,1fr)) !important; } .asymg img { width:50%; }
+  .opt.dis { opacity:.38; filter:grayscale(1); cursor:not-allowed; }
+  .paybtn { margin-left:12px; padding:6px 16px; border:0; border-radius:8px; background:#d9822b; color:#fff; font-weight:700; font-size:14px; cursor:pointer; box-shadow:0 3px 10px #d9822b66; animation:pop .25s ease-out; }
+  .payhint { margin-left:12px; font-size:13px; color:#a5651e; font-weight:600; }
+  @keyframes pop { from { transform:scale(.6); opacity:0; } to { transform:scale(1); opacity:1; } }
+  .zother { margin-top:6px; width:300px; background:rgba(18,47,61,.95); border-radius:12px; padding:4px; box-sizing:border-box; }
+  .zother span { display:block; color:#ffd58a; font:600 12px "Segoe UI", sans-serif; margin:0 4px 3px; }
+  .zother div { height:62px; border-radius:9px; background-size:292px 460px; background-position:0 -10px; }
+  .pstats { display:grid; grid-template-columns:1fr 1fr; gap:6px; width:100%; }
+  .pstat { display:grid; grid-template-columns:1fr auto; gap:2px 8px; align-items:center; text-align:left; background:#fff; border:2px solid var(--pc); border-left-width:7px; border-radius:9px; padding:5px 8px; cursor:pointer; font-size:13px; }
+  .pstat.act { background:#fff6d6; box-shadow:0 0 0 2px #ffb300; }
+  .psn { font-weight:700; } .psb { font-weight:700; color:#0e3f5a; }
+  .psrow { grid-column:1 / -1; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .psrel { display:flex; gap:4px; flex:1; flex-wrap:wrap; min-height:26px; align-items:center; } .psrel em { color:#89a; font-size:11px; }
+  .psrel i, .psi { position:relative; display:inline-flex; align-items:center; font-style:normal; }
+  .psrel i b, .psi b { font-size:12px; margin-left:1px; }
+  .psi img { width:24px; height:24px; }
+  .pb.opp { margin-top:14px; padding-top:10px; border-top:3px dashed #c3d6e1; }
+  .pbhead { font-weight:700; font-size:15px; border-left:6px solid var(--pc); padding:2px 8px; margin-bottom:6px; }
+  .majbox { display:flex; align-items:flex-start; gap:4px; }
+  .mcol { display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .mslot { width:34px; height:34px; border-radius:50%; border:2px dashed #c5d3dc; box-sizing:border-box; }
+  .pvb.tie b { color:#ffe08a; }
+  .majbox .mreg { align-self:center; }
 </style>
 </head>
 <body>

@@ -113,9 +113,9 @@ const ICE_BONUS = { 1: 'p1', 2: 'w1', 3: 'd1', 4: 'd1', 5: 'w1', 6: 'six' };
 
 // Roues d'action : quadrants [NE, SE, SW, NW] (sens horaire)
 const ACTION_WHEELS = [
-  ['wheelmig', 'ability', 'discovery', 'fauna'],
+  ['wheels2', 'repro', 'flora', 'ability'],
   ['fauna', 'migration', 'colony', 'repro'],
-  ['wheels2', 'repro', 'flora', 'ability']
+  ['wheelmig', 'ability', 'discovery', 'fauna']
 ];
 const ACTION_FR = { fauna: 'Faune', discovery: 'Découverte (2 cartes)', flora: 'Flore (2)', wheels2: 'Roues ×2', wheelmig: 'Roue + Migration', migration: 'Migration ×2', ability: 'Habileté', repro: 'Reproduction + 1 carte', colony: 'Colonisation' };
 // Espaces d'action (index 0..5) : [roue, quadrant] ×2. Positions en pt dans l'image du plateau d'action (centre 385,385)
