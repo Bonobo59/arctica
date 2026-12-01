@@ -278,6 +278,10 @@
   .xchip:has(input:checked) { border-color:#1d6a8f; background:#e6f2f8; }
   .mcard .big { width:100%; }
   .mcard.ai { align-self:start; }
+  .msides[hidden] { display:none; }
+  .msides { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .msides span { display:flex; align-items:center; gap:5px; } .msides img { height:20px; }
+  .lcard .mf { max-width:420px; }
 </style>
 </head>
 <body>

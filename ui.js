@@ -410,6 +410,21 @@ function showHome(on) {
   if (on) renderHome(); else { fitBoard(); render(); }
 }
 function savedGame() { try { const o = JSON.parse(localStorage.getItem('arctica_save2')); return o && o.G && !o.G.over ? o : null; } catch (e) { return null; } }
+// carte : normale (face A partout) ou avancée (configuration au choix ou aléatoire parmi les 8)
+function mapPicker(px, mode, pick) {
+  mode = mode || 'normal'; pick = pick || { bear: 'A', lynx: 'A', eagle: 'A' };
+  return `<label class="mf">Carte<select id="${px}Map" onchange="document.getElementById('${px}Sides').hidden=this.value!=='choice'">
+    <option value="normal" ${mode === 'normal' ? 'selected' : ''}>Normale (face A)</option>
+    <option value="random" ${mode === 'random' ? 'selected' : ''}>Avancée : configuration aléatoire</option>
+    <option value="choice" ${mode === 'choice' ? 'selected' : ''}>Avancée : configuration au choix</option></select></label>
+  <div class="msides" id="${px}Sides" ${mode === 'choice' ? '' : 'hidden'}>${REGIONS.map(r => `<label class="mf"><span><img src="img/reg_${r}.webp" alt=""> ${REGION_FR[r]}</span><select data-r="${r}"><option ${pick[r] !== 'B' ? 'selected' : ''}>A</option><option ${pick[r] === 'B' ? 'selected' : ''}>B</option></select></label>`).join('')}</div>`;
+}
+function readMap(px) {
+  const mode = document.getElementById(px + 'Map').value, pick = {}, sides = {};
+  document.querySelectorAll(`#${px}Sides select`).forEach(s => pick[s.dataset.r] = s.value);
+  for (const r of REGIONS) sides[r] = mode === 'normal' ? 'A' : mode === 'choice' ? pick[r] : (Math.random() < 0.5 ? 'A' : 'B');
+  return { mode, pick, sides };
+}
 function renderHome() {
   const sv = (G && !G.over && !NETG) ? { G } : savedGame();
   let pr = {}; try { pr = JSON.parse(localStorage.getItem('ar_prefs') || '{}'); } catch (e) { }
@@ -425,8 +440,6 @@ function renderHome() {
       <div class="htiles">
         <button class="htile" id="goCards"><img src="img/cards/146.webp" alt="">Voir les cartes</button>
         <button class="htile" id="goRules"><img src="img/act_ability.webp" alt="">Résumé des règles</button>
-        <button class="htile" id="goTrain"><img src="img/act_wheels2.webp" alt="">Entraîner l'IA</button>
-        <label class="htile"><img src="img/act_discovery.webp" alt="">Importer une partie<input type="file" id="import2" accept=".json" hidden></label>
       </div>
     </div>
     <div class="mcard ai"><h2><span class="mic">🤖</span>Partie contre l’IA</h2>
@@ -435,6 +448,7 @@ function renderHome() {
         <label class="mf">Niveau<select id="mLvl">${[['facile', 'Facile'], ['normale', 'Normal'], ['difficile', 'Difficile']].map(([v, l]) => `<option value="${v}" ${v === lvl ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       </div>
       <label class="mf">Ton nom<input id="meName" maxlength="18" value="${esc(localStorage.getItem('ar_name') || 'Joueur')}"></label>
+      ${mapPicker('m', pr.map, pr.sides)}
       <div class="mf">Extensions et variantes</div>
       <div class="xchips">${chip('optSymb', ext.symb, 'Booster Symbiotic', '15 cartes Faune')}${chip('optAdv', ext.adv, 'Mise en place avancée', 'choisir sa 1re carte')}${chip('optSix', ext.six, 'Sixième sens', 'variante')}</div>
       <button class="big go" id="goStart">Lancer la partie</button>
@@ -442,12 +456,12 @@ function renderHome() {
   </div>`;
   $('#goStart').onclick = () => {
     const n = +$('#mN').value, lv = $('#mLvl').value, name = $('#meName').value.trim().slice(0, 18) || 'Joueur';
-    const o = { n, lvl: lv, symb: $('#optSymb').checked, adv: $('#optAdv').checked, six: $('#optSix').checked };
+    const mp = readMap('m');
+    const o = { n, lvl: lv, symb: $('#optSymb').checked, adv: $('#optAdv').checked, six: $('#optSix').checked, map: mp.mode, sides: mp.pick };
     try { localStorage.setItem('ar_name', name); localStorage.setItem('ar_prefs', JSON.stringify(o)); } catch (e) { }
     const names = ['Arcticus', 'Borealis', 'Taïga'];
     const players = [{ name, color: 0, ai: null }, ...names.slice(0, n).map((nm, i) => ({ name: nm, color: i + 1, ai: lv }))];
-    const seed = Math.floor(Math.random() * 1e9) + 1, sides = {}; let rs = seed;
-    for (const r of REGIONS) { rs = (rs * 1103515245 + 12345) & 0x7fffffff; sides[r] = rs % 2 ? 'B' : 'A'; }
+    const seed = Math.floor(Math.random() * 1e9) + 1, sides = mp.sides;
     showHome(false);
     startGame({ players, sides, advanced: o.adv, sixth: o.six, symb: o.symb, seed });
   };
@@ -458,8 +472,6 @@ function renderHome() {
   $('#goOnline').onclick = () => netStart();
   $('#goCards').onclick = () => catalog();
   $('#goRules').onclick = () => rulesDialog();
-  $('#goTrain').onclick = () => trainDialog();
-  $('#import2').onchange = importFile;
 }
 function catalog() {
   const d = $('#setup'), F = [['all', 'Toutes'], ['bird', 'Oiseaux'], ['inv', 'Invertébrés'], ['fish', 'Poissons'], ['land', 'Mam. terrestres'], ['mar', 'Mam. marins'], ['symb', 'Symbiotic'], ['end', 'En danger'], ['L', 'Génération longue'], ['S', 'Génération courte']];

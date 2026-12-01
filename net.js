@@ -96,8 +96,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) docu
 function newGid() { return Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 6); }
 function createTable(nb) {
   if (!myName()) return toast('Choisis d’abord un pseudo.');
-  const me = myPid(), gid = newGid(), at = Date.now(), seed = Math.floor(Math.random() * 1e9) + 1, sides = {};
-  let rs = seed; for (const r of REGIONS) { rs = (rs * 1103515245 + 12345) & 0x7fffffff; sides[r] = rs % 2 ? 'B' : 'A'; }
+  const me = myPid(), gid = newGid(), at = Date.now(), seed = Math.floor(Math.random() * 1e9) + 1, sides = NET.opts.sides || { bear: 'A', lynx: 'A', eagle: 'A' };
   const seats = Array(nb).fill(''), names = Array(nb).fill(''), levels = Array(nb).fill('');
   seats[0] = me; names[0] = myName();
   const meta = { gid, nb, seats, names, levels, host: me, status: 'open', at, upd: at, seed, turn: -1, opts: { sides, symb: NET.opts.symb, advanced: NET.opts.adv, sixth: NET.opts.six } };
@@ -158,7 +157,8 @@ function gameLine(g, m) {
   if (m.status === 'open') { st = `Table ouverte · ${m.seats.filter(Boolean).length}/${m.nb}`; btn = host ? `<button class="lbtn primary" data-llaunch="${g}">Lancer${m.seats.some(x => !x) ? ' (places libres → IA)' : ''}</button><button class="lbtn" data-lcopy="${g}">🔗 Lien</button><button class="lbtn" data-lleave="${g}">Supprimer</button>` : `<span class="muted">En attente de l’hôte</span><button class="lbtn" data-lleave="${g}">Quitter</button>`; }
   else if (m.status === 'end') { st = 'Partie terminée' + (m.result ? ' · ' + esc(m.result) : ''); btn = `<button class="lbtn" data-lopen="${g}">Revoir</button><button class="lbtn" data-lforget="${g}">Retirer</button>`; }
   else { const t = m.turn; st = t === me ? '<b class="myturn">✋ À toi de jouer</b>' : t >= 0 ? `Au tour de ${esc(seatName(m, t))}` : 'Partie lancée'; btn = `<button class="lbtn primary" data-lopen="${g}">Ouvrir</button>`; }
-  return `<div class="lgame ${m.status === 'play' && m.turn === me ? 'turn' : ''}"><div class="lgh"><span>${st}</span><small>${agoTxt(m.upd)}</small></div><div class="lseats">${seatsH}</div><div class="lgb">${btn}</div></div>`;
+  const sd = m.opts && m.opts.sides ? REGIONS.map(r => m.opts.sides[r]).join('') : 'AAA', mapTxt = sd === 'AAA' ? 'Carte normale' : 'Carte ' + REGIONS.map(r => REGION_FR[r] + ' ' + m.opts.sides[r]).join(' · ');
+  return `<div class="lgame ${m.status === 'play' && m.turn === me ? 'turn' : ''}"><div class="lgh"><span>${st} <small class="muted">· ${mapTxt}${m.opts && m.opts.symb ? ' · Symbiotic' : ''}</small></span><small>${agoTxt(m.upd)}</small></div><div class="lseats">${seatsH}</div><div class="lgb">${btn}</div></div>`;
 }
 function lobbyRender() {
   const el = $('#home'); if (!el || !el.classList.contains('lobby') || NETG) return;
@@ -180,10 +180,11 @@ function lobbyRender() {
       <p class="muted small">Les parties sont enregistrées en ligne : tu peux fermer le jeu et revenir jouer ton tour plus tard. Les tours des IA sont joués par l’appareil d’un joueur qui a la partie ouverte.</p></div>
       <div class="lcard"><h2>Créer une table</h2>
         <div class="lrow">${[2, 3, 4].map(n => `<button class="lbtn primary" data-lnew="${n}">${n} joueurs</button>`).join('')}</div>
+        ${mapPicker('l', NET.opts.map, NET.opts.pick)}
         <label class="opt2"><input type="checkbox" id="lSymb" ${NET.opts.symb ? 'checked' : ''}> Booster Symbiotic</label>
         <label class="opt2"><input type="checkbox" id="lAdv" ${NET.opts.adv ? 'checked' : ''}> Mise en place avancée</label>
         <label class="opt2"><input type="checkbox" id="lSix" ${NET.opts.six ? 'checked' : ''}> Variante Sixième sens</label>
-        <p class="muted small">Faces de la carte tirées au hasard. L’hôte peut mettre une IA sur chaque place libre (🤖, plusieurs clics pour changer le niveau).</p></div>
+        <p class="muted small">L’hôte peut mettre une IA sur chaque place libre (🤖, plusieurs clics pour changer le niveau).</p></div>
       <div class="lcard"><h2>Tables ouvertes</h2>${open.length ? open.map(t => `<div class="lopen"><span><b>${esc(t.name)}</b> · ${t.n}/${t.nb} joueurs · ${agoTxt(t.at)}</span><button class="lbtn primary" data-ljoin="${t.gid}">Rejoindre</button></div>`).join('') : '<p class="muted">Aucune table ouverte pour l’instant.</p>'}</div>
     </div>
     <div class="lcol">
@@ -202,7 +203,7 @@ document.addEventListener('click', e => {
   if (b.id === 'lBack') { $('#home').classList.remove('lobby'); showHome(true); return; }
   if (b.id === 'lNameOk') { myName(); presence('lobby'); toast('Pseudo enregistré.'); return; }
   if (b.id === 'lSend') { sendChat($('#lChat').value); $('#lChat').value = ''; return; }
-  if (d.lnew) { NET.opts = { symb: $('#lSymb').checked, adv: $('#lAdv').checked, six: $('#lSix').checked }; createTable(+d.lnew); }
+  if (d.lnew) { const mp = readMap('l'); NET.opts = { symb: $('#lSymb').checked, adv: $('#lAdv').checked, six: $('#lSix').checked, map: mp.mode, pick: mp.pick, sides: mp.sides }; createTable(+d.lnew); }
   else if (d.ljoin) joinTable(d.ljoin);
   else if (d.lai) { const [g, i] = d.lai.split(':'); setSeatAI(g, +i); }
   else if (d.llaunch) launchTable(d.llaunch);
@@ -210,6 +211,11 @@ document.addEventListener('click', e => {
   else if (d.lforget) delMine(d.lforget);
   else if (d.lopen) openGame(d.lopen);
   else if (d.lcopy) { const t = inviteLink(d.lcopy); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Lien copié : envoie-le à tes joueurs.')).catch(() => prompt('Lien d’invitation :', t)); }
+});
+// garder les réglages de « Créer une table » malgré les rafraîchissements du lobby
+document.addEventListener('change', e => {
+  if (!e.target.closest || !e.target.closest('#home.lobby') || !$('#lMap')) return;
+  const mp = readMap('l'); NET.opts = { symb: $('#lSymb').checked, adv: $('#lAdv').checked, six: $('#lSix').checked, map: mp.mode, pick: mp.pick };
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'lChat') { sendChat(e.target.value); e.target.value = ''; } if (e.key === 'Enter' && e.target && e.target.id === 'lName') { myName(); presence('lobby'); toast('Pseudo enregistré.'); } });
 
