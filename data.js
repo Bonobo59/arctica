@@ -170,7 +170,7 @@ return {
   7: { col: 'S', front: { ability: [{ t: 'play', red: 1 }], rep: [dr(1)] }, back: { ability: [{ t: 'move', col: 'L' }, wh(2), pb(1)], rep: [dr(2)] }, cond: { t: 'total', n: 7 } },
   8: { col: 'L', front: { ability: [mg(1), wh(1)], rep: [fl(1)] }, back: { ability: [mg(3), wh(1), pb(2)], rep: [wh(2)] }, cond: { t: 'badges', req: { inv: 2, bird: 1 } } },
   9: { col: 'L', front: { ability: [dr(1), mg(1)], rep: [fl(1)] }, back: { ability: [dr(2), wh(1), pb(2)], rep: [fl(2), wh(1)] }, cond: { t: 'same', n: 3 } },
-  10: { col: 'L', front: { ability: [{ t: 'rep', col: 'S' }, wh(1)], rep: [fl(1)] }, back: { ability: [mg(1), pb(2)], rep: [mg(2)] }, cond: { t: 'mig4' } },
+  10: { col: 'L', front: { ability: [{ t: 'rep', col: 'S' }, wh(1)], rep: [fl(1)] }, back: { ability: [mg(1), pb(2)], rep: [mg(2)] }, cond: { t: 'colo4' } },
   11: { col: 'L', front: { ability: [dr(2)], rep: [fl(1)] }, back: { ability: [fl(1), wh(1), dr(1), pb(3)], rep: [wh(1), pb(2)] }, cond: { t: 'end', n: 3 } },
   12: { col: 'L', front: { ability: [dr(1), wh(1)], rep: [fl(1)] }, back: { ability: [{ t: 'move', col: 'S' }, { t: 'move', col: 'S' }, wh(1), pb(2)], rep: [wh(1), pb(2)] }, cond: { t: 'colS', n: 6 } },
   13: { col: 'L', front: { ability: [fl(1), mg(1)], rep: [dr(1)] }, back: { ability: [pb(1), { t: 'play', red: 2 }], rep: [wh(1), pb(2)] }, cond: { t: 'collapse' } },
@@ -188,7 +188,7 @@ function asymCondText(c) {
     case 'colL': return `avoir ${c.n} cartes dans la colonne longue (carte Génération comprise)`;
     case 'colS': return `avoir ${c.n} cartes dans la colonne courte (carte Génération comprise)`;
     case 'total': return `avoir ${c.n} cartes au total dans vos 2 colonnes (cartes Génération comprises)`;
-    case 'mig4': return 'faire une migration avec 4 jetons Animal ou plus';
+    case 'colo4': return 'faire une colonisation avec 4 jetons Animal ou plus';
     case 'collapse': return 'subir un effondrement de population';
   }
 }

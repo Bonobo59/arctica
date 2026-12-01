@@ -286,7 +286,7 @@ function asymCondOk(G, p, c) {
     case 'colL': return P.cols.L.length >= c.n;
     case 'colS': return P.cols.S.length >= c.n;
     case 'total': return P.cols.L.length + P.cols.S.length >= c.n;
-    case 'mig4': return !!(P.flags && P.flags.mig4);
+    case 'colo4': return !!(P.flags && P.flags.colo4);
     case 'collapse': return !!(P.flags && P.flags.collapse);
   }
   return false;
@@ -340,8 +340,7 @@ async function doMigration(G, p, n) {
     let dest = (sec + 1) % 6; const path = [dest];
     if (tok.g === 'bird' || tok.g === 'land') { let guard = 0; while (G.ring.ice[dest] == null && guard++ < 6) { dest = (dest + 1) % 6; path.push(dest); } }
     await UI.anim(G, { t: 'path', p, g: tok.g, from: `ringtok:${sec}:${i}`, path: path.map(s => 'ring:' + s) });
-    G.ring.tokens[sec].splice(i, 1); G.ring.tokens[dest].push(tok); moved++;
-    { const P = G.players[p]; P.migAct = (P.migAct || 0) + 1; if (moved >= 4 || P.migAct >= 4) (P.flags = P.flags || {}).mig4 = true; }
+    G.ring.tokens[sec].splice(i, 1); G.ring.tokens[dest].push(tok); 
     log(G, `${pname(G, p)} migre un ${GROUP_FR[tok.g]} vers ${G.ring.ice[dest] != null ? 'la banquise ' + G.ring.ice[dest] : 'une zone de fonte'}.`);
     await runEffects(G, p, bonusToEffects(ringBonus(G, dest)), { ringToken: { sec: dest, tok } });
   }
@@ -401,6 +400,7 @@ async function colonize(G, p) {
     const v = await ask(G, { p, title: 'Sixième sens : regarder secrètement le prochain événement d\'une région ?', options: [...REGIONS.filter(r => G.evPiles[r].length).map(r => ({ v: r, label: REGION_FR[r] })), { v: null, label: 'Non' }] });
     if (v) { P.sixth = false; await ask(G, { p, title: `Prochain événement ${REGION_FR[v]} : sous-région ${G.evPiles[v][0]} – ${EVENTS[v][G.evPiles[v][0]].name}`, options: [{ v: 1, label: 'OK (secret)' }] }); log(G, `${pname(G, p)} utilise son jeton Sixième sens.`); }
   }
+  let placed = 0;
   while (P.release[g] > 0) {
     const targets = {};
     for (const sp of Object.values(M.spaces)) if (sp.g.includes(g) && spaceFree(G, sp) && canAffordCost(G, p, sp.cost)) targets['space:' + sp.id] = sp.id;
@@ -408,6 +408,7 @@ async function colonize(G, p) {
     const sid = await ask(G, { p, title: `Placez un ${GROUP_FR[g]} (${P.release[g]} restant${P.release[g] > 1 ? 's' : ''})`, targets, options: [{ v: null, label: 'Terminer la colonisation' }] });
     if (!sid) break;
     await placeToken(G, p, g, sid);
+    if (++placed >= 4) (P.flags = P.flags || {}).colo4 = true; // Génération asymétrique n°10
   }
   return true;
 }
@@ -435,7 +436,6 @@ async function placeToken(G, p, g, sid) {
 
 // ---------- actions ----------
 async function doAction(G, p, a) {
-  G.players[p].migAct = 0; // jetons migrés pendant cette action (Génération asymétrique n°10)
   switch (a) {
     case 'fauna': return playFauna(G, p, 0, { optional: false });
     case 'discovery': drawCards(G, p, 2); return true;
