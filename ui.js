@@ -630,7 +630,7 @@ document.addEventListener('mousedown', () => { if (Date.now() - LAST_TOUCH < 120
 // ---------- clics ----------
 document.addEventListener('click', e => {
   if (Date.now() - LONGP < 600) { e.preventDefault(); e.stopPropagation(); return; }
-  if (Date.now() - LAST_TOUCH < 1200) { const zz = $('#zoom'); if (zz.classList.contains('on')) zz.classList.remove('on'); }
+  if (Date.now() - LAST_TOUCH < 1200) { const zz = $('#zoom'); if (zz.classList.contains('on')) { zz.classList.remove('on'); e.preventDefault(); e.stopPropagation(); return; } }
   const v = e.target.closest('[data-view]'); if (v) { const b = document.querySelector(`.pb[data-p="${v.dataset.view}"]`); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (pending && (pending.ai || pending.wait) && e.target.closest('[data-opt],[data-multi],.tgt[data-k]')) return;
   const o = e.target.closest('[data-opt]'); if (o && pending) { answer(pending.spec.options[+o.dataset.opt].v); return; }
@@ -725,16 +725,16 @@ function showZoomTouch(el) {
   z.classList.add('on');
 }
 (() => {
-  let t = null, sx = 0, sy = 0;
+  let t = null, sx = 0, sy = 0, held = false;
   document.addEventListener('touchstart', e => {
-    LAST_TOUCH = Date.now(); clearTimeout(t); if (e.touches.length !== 1) return;
+    LAST_TOUCH = Date.now(); held = false; clearTimeout(t); if (e.touches.length !== 1) return;
     const el = e.target.closest && e.target.closest('.zoomable,[title],[data-tip]'); if (!el) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-    t = setTimeout(() => { LONGP = Date.now(); showZoomTouch(el); }, 480);
+    t = setTimeout(() => { held = true; LONGP = Date.now(); showZoomTouch(el); }, 480);
   }, { passive: true });
   document.addEventListener('touchmove', e => { if (t && e.touches[0] && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) { clearTimeout(t); t = null; } }, { passive: true });
-  document.addEventListener('touchend', () => { clearTimeout(t); t = null; if (Date.now() - LONGP < 30000 && LONGP) { LONGP = Date.now(); $('#zoom').classList.remove('on'); } });
-  document.addEventListener('touchcancel', () => { clearTimeout(t); t = null; $('#zoom').classList.remove('on'); });
+  document.addEventListener('touchend', () => { clearTimeout(t); t = null; if (held) LONGP = Date.now(); held = false; });
+  document.addEventListener('touchcancel', () => { clearTimeout(t); t = null; });
   document.addEventListener('contextmenu', e => { if (Date.now() - LAST_TOUCH < 1500) e.preventDefault(); });
 })();
 
