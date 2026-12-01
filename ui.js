@@ -411,24 +411,16 @@ function showHome(on) {
 }
 function savedGame() { try { const o = JSON.parse(localStorage.getItem('arctica_save2')); return o && o.G && !o.G.over ? o : null; } catch (e) { return null; } }
 function renderHome() {
-  const sv = (G && !G.over) ? { G } : savedGame();
-  const lv = [['facile', 'IA facile'], ['normale', 'IA normale'], ['difficile', 'IA difficile']];
-  const colSel = i => `<select class="pcol" aria-label="Couleur">${PLAYER_COLORS.map((c, j) => `<option value="${j}" ${j === i ? 'selected' : ''}>${c.name}</option>`).join('')}</select>`;
-  const rows = `<div class="prow"><span class="pme">Toi</span><input class="pname" id="meName" value="${esc(localStorage.getItem('ar_name') || 'Rémi')}" aria-label="Ton nom">${colSel(0)}<span class="phum">Humain</span></div>` +
-    [1, 2, 3].map(i => `<div class="prow"><label class="pon-l"><input type="checkbox" class="pon" ${i < 2 ? 'checked' : ''}><span></span></label><input class="pname" value="${['', 'Arcticus', 'Borealis', 'Taïga'][i]}" aria-label="Nom de l’IA ${i}">${colSel(i)}<select class="pai" aria-label="Niveau">${lv.map(([v, l]) => `<option value="${v}" ${v === 'normale' ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('');
-  $('#home').innerHTML = `<div class="hero"><img class="cover" src="img/cover.webp" alt=""><div class="herotxt"><img class="logo" src="img/logo.webp" alt="ARCTICA"><p class="tagline">Mod de test · jeu de base + booster Symbiotic</p></div></div>
+  const sv = (G && !G.over && !NETG) ? { G } : savedGame();
+  let pr = {}; try { pr = JSON.parse(localStorage.getItem('ar_prefs') || '{}'); } catch (e) { }
+  const nAI = pr.n || 1, lvl = pr.lvl || 'normale', ext = { symb: pr.symb ?? true, adv: !!pr.adv, six: !!pr.six };
+  const chip = (id, on, t, sub) => `<label class="xchip"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${t}</b><small>${sub}</small></span></label>`;
+  $('#home').innerHTML = `<div class="mhero"><img class="logo" src="img/logo.webp" alt="ARCTICA"><p class="tagline">Mod de test · jeu de base + booster Symbiotic</p></div>
   <div class="hgrid">
-    <div class="hcard new"><h2>Partie contre l’IA</h2>
-      <div class="hform">${rows}
-        <div class="sides">${REGIONS.map(r => `<label>${REGION_FR[r]}<select class="side" data-r="${r}"><option>A</option><option>B</option><option value="R">aléatoire</option></select></label>`).join('')}</div>
-        <label class="opt2"><input type="checkbox" id="optSymb" checked> Booster Symbiotic <small>15 cartes Faune</small></label>
-        <label class="opt2"><input type="checkbox" id="optAdv"> Mise en place avancée <small>choisir sa première carte</small></label>
-        <label class="opt2"><input type="checkbox" id="optSix"> Variante Sixième sens</label>
-        <p id="setupMsg" class="warn"></p>
-      </div>
-      <button class="big" id="goStart">Lancer la partie</button></div>
-    <div class="hside">
-      <button class="hresume online" id="goOnline"><span class="play">🌐</span><span><b>Jouer en ligne</b><br><small>Lobby : tables de 2 à 4 joueurs, en direct ou tour par tour</small></span></button>
+    <div class="hcol">
+      <div class="mcard online"><h2><span class="mic">🌐</span>Jouer en ligne</h2>
+        <p class="msub">Tables de 2 à 4 joueurs, en direct ou en tour par tour.</p>
+        <button class="big" id="goOnline">Entrer dans le salon</button></div>
       ${sv ? `<button class="hresume" id="goResume"><span class="play">▶</span><span><b>Reprendre la partie</b><br><small>${sv.G.players.map(P => esc(P.name)).join(', ')} · manche ${Math.min(sv.G.round, 4)}, tour ${Math.min(sv.G.turn + 1, 5)}</small></span></button>` : ''}
       <div class="htiles">
         <button class="htile" id="goCards"><img src="img/cards/146.webp" alt="">Voir les cartes</button>
@@ -437,17 +429,27 @@ function renderHome() {
         <label class="htile"><img src="img/act_discovery.webp" alt="">Importer une partie<input type="file" id="import2" accept=".json" hidden></label>
       </div>
     </div>
+    <div class="mcard ai"><h2><span class="mic">🤖</span>Partie contre l’IA</h2>
+      <div class="mrow">
+        <label class="mf">Adversaires<select id="mN">${[1, 2, 3].map(n => `<option value="${n}" ${n === nAI ? 'selected' : ''}>${n} IA</option>`).join('')}</select></label>
+        <label class="mf">Niveau<select id="mLvl">${[['facile', 'Facile'], ['normale', 'Normal'], ['difficile', 'Difficile']].map(([v, l]) => `<option value="${v}" ${v === lvl ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div>
+      <label class="mf">Ton nom<input id="meName" maxlength="18" value="${esc(localStorage.getItem('ar_name') || 'Joueur')}"></label>
+      <div class="mf">Extensions et variantes</div>
+      <div class="xchips">${chip('optSymb', ext.symb, 'Booster Symbiotic', '15 cartes Faune')}${chip('optAdv', ext.adv, 'Mise en place avancée', 'choisir sa 1re carte')}${chip('optSix', ext.six, 'Sixième sens', 'variante')}</div>
+      <button class="big go" id="goStart">Lancer la partie</button>
+    </div>
   </div>`;
   $('#goStart').onclick = () => {
-    const rowsEl = [...document.querySelectorAll('#home .prow')];
-    try { localStorage.setItem('ar_name', $('#meName').value.trim().slice(0, 18)); } catch (e) { }
-    const players = [{ name: $('#meName').value.trim() || 'Joueur', color: +rowsEl[0].querySelector('.pcol').value, ai: null }, ...rowsEl.slice(1).filter(r => r.querySelector('.pon').checked).map((r, k) => ({ name: r.querySelector('.pname').value.trim() || 'IA ' + (k + 1), color: +r.querySelector('.pcol').value, ai: r.querySelector('.pai').value }))];
-    if (players.length < 2) { $('#setupMsg').textContent = 'Ajoute au moins une IA (le solo Automa n\'est pas encore disponible).'; return; }
-    if (new Set(players.map(p => p.color)).size < players.length) { $('#setupMsg').textContent = 'Chaque joueur doit avoir une couleur différente.'; return; }
+    const n = +$('#mN').value, lv = $('#mLvl').value, name = $('#meName').value.trim().slice(0, 18) || 'Joueur';
+    const o = { n, lvl: lv, symb: $('#optSymb').checked, adv: $('#optAdv').checked, six: $('#optSix').checked };
+    try { localStorage.setItem('ar_name', name); localStorage.setItem('ar_prefs', JSON.stringify(o)); } catch (e) { }
+    const names = ['Arcticus', 'Borealis', 'Taïga'];
+    const players = [{ name, color: 0, ai: null }, ...names.slice(0, n).map((nm, i) => ({ name: nm, color: i + 1, ai: lv }))];
     const seed = Math.floor(Math.random() * 1e9) + 1, sides = {}; let rs = seed;
-    document.querySelectorAll('#home .side').forEach(x => { sides[x.dataset.r] = x.value === 'R' ? ((rs = (rs * 1103515245 + 12345) & 0x7fffffff) % 2 ? 'B' : 'A') : x.value; });
+    for (const r of REGIONS) { rs = (rs * 1103515245 + 12345) & 0x7fffffff; sides[r] = rs % 2 ? 'B' : 'A'; }
     showHome(false);
-    startGame({ players, sides, advanced: $('#optAdv').checked, sixth: $('#optSix').checked, symb: $('#optSymb').checked, seed });
+    startGame({ players, sides, advanced: o.adv, sixth: o.six, symb: o.symb, seed });
   };
   if ($('#goResume')) $('#goResume').onclick = () => {
     if (G && !G.over) { showHome(false); return; }
