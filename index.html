@@ -408,9 +408,11 @@
   body.mob .pb { scroll-margin-top:calc(var(--mtop, 120px) + 6px); }
   body.mob .pbody { width:max-content; }
   body.mob .pmain { justify-content:flex-start; }
-  body.mob .hcards { display:flex; flex-wrap:nowrap; overflow-x:auto; gap:4px; padding:10px 2px 8px; scroll-snap-type:x mandatory; -webkit-overflow-scrolling:touch; }
-  body.mob .hcards > * { flex:0 0 auto; scroll-snap-align:start; }
-  body.mob .hcards .card { width:118px; height:auto; }
+  body.mob .hcards { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:6px 4px; padding:10px 0 4px; }
+  body.mob .hcards > * { min-width:0; }
+  body.mob .hcards .card { width:100%; height:auto; margin:0; display:block; }
+  body.mob .hcards .hwrap { display:block; }
+  body.mob .hcards .hidden { grid-column:1 / -1; }
   body.mob .hand .coltitle { margin-bottom:0; }
   body.mob #log { margin:0 4px 20px; columns:1; max-height:180px; }
   body.mob #zoom { pointer-events:auto; }

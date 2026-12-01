@@ -349,8 +349,8 @@ async function playAnim(ev) {
   const anchor = key => (root && (root.querySelector(`[data-a="${key}"]`) || root.querySelector(`[data-k="${key}"]`))) || document.querySelector(`[data-a="${key}"]`) || document.querySelector(`[data-k="${key}"]`);
   if (root && !isSolo(G) && ['wheel', 'card', 'cardback', 'draw', 'flora'].includes(ev.t)) {
     const r = root.getBoundingClientRect();
-    if (r.top > innerHeight - 160 || r.bottom < 160) { root.scrollIntoView({ block: ev.p === mySeat() ? 'nearest' : 'start' }); await sleep(120); }
-    if (ev.p !== mySeat()) { clearTimeout(playAnim.back); playAnim.back = setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 700); }
+    if (!MOB && (r.top > innerHeight - 160 || r.bottom < 160)) { root.scrollIntoView({ block: ev.p === mySeat() ? 'nearest' : 'start' }); await sleep(120); }
+    if (!MOB && ev.p !== mySeat()) { clearTimeout(playAnim.back); playAnim.back = setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 700); }
   }
   const P = G.players[ev.p];
   if (ev.t === 'wheel') {
@@ -559,7 +559,7 @@ async function playAnim(ev) {
     // décompte final : PV de chaque carte, puis de chaque ressource libérée, puis de chaque paire de jetons sur les roues
     const P2 = G.players[ev.p], to = document.querySelector(`[data-a="pv:${ev.p}"]`); if (!to || !root) return;
     const tc = center(to), shot = async (el, label) => { if (!el) return; const c = center(el); el.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6) drop-shadow(0 0 8px #ffd54f)' }, { filter: 'brightness(1)' }], { duration: 400 }); flyToken(`<span class="pvb sm"><b>${label}</b></span>`, c, tc, 600); await sleep(170); };
-    root.scrollIntoView({ block: 'nearest' }); await sleep(150);
+    if (!MOB) root.scrollIntoView({ block: 'nearest' }); await sleep(150);
     if (P2.automa) {
       for (let i = 0; i < P2.acol.length; i++) { const id = P2.acol[i]; if (typeof id === 'number' && CARD[id].vp) await shot(root.querySelector(`[data-k="col:A:${i}"]`), CARD[id].vp); }
     } else {
@@ -569,7 +569,7 @@ async function playAnim(ev) {
       const toks = []; for (const col of ['L', 'S']) P2.wheels[col].forEach((t, i) => { if (t) toks.push(root.querySelector(`[data-a="wslot:${col}:${i}"]`)); });
       for (let k = 0; k + 1 < toks.length; k += 2) await shot(toks[k + 1], 1);
     }
-    await sleep(500); if (!isSolo(G)) window.scrollTo({ top: 0, behavior: 'smooth' }); return;
+    await sleep(500); if (!isSolo(G) && !MOB) window.scrollTo({ top: 0, behavior: 'smooth' }); return;
   }
   if (ev.t === 'cardback') {
     const card = anchor(`col:${ev.col}:${ev.idx}`); if (!card) return;
@@ -698,7 +698,6 @@ function mobApply(anim) {
   inner.style.left = inner.style.top = '0px';
   inner.style.transition = anim ? 'transform .45s ease' : '';
   inner.style.transform = `translate(${MZ.x}px,${MZ.y}px) scale(${s})`;
-  wrap.style.touchAction = MZ.z > 1.01 ? 'none' : 'pan-y';
   wrap.classList.toggle('zoomed', MZ.z > 1.01);
 }
 function mobFit() {
@@ -713,63 +712,7 @@ function mobAfter() {
   const W = Math.min(document.documentElement.clientWidth - 12, 760);
   document.querySelectorAll('.pbody').forEach(el => { el.style.zoom = ''; const nw = el.scrollWidth; el.style.zoom = nw > W ? (W / nw).toFixed(3) : ''; });
   mobFit();
-  const spec = pending && !pending.ai && !pending.wait ? pending.spec : null;
-  if (spec === MZ.spec) return; MZ.spec = spec;
-  if (!spec) return;
-  const wrap = $('#boardWrap'), wr = wrap.getBoundingClientRect(), s = MZ.base * MZ.z;
-  const onMap = [...document.querySelectorAll('#boardInner .tgt, #boardInner .rmask, #boardInner .shm')];
-  const top = $('#promptbar').offsetHeight;
-  if (onMap.length) {
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (const el of onMap) { const r = el.getBoundingClientRect(); if (!r.width) continue; x0 = Math.min(x0, (r.left - wr.left - MZ.x) / s); y0 = Math.min(y0, (r.top - wr.top - MZ.y) / s); x1 = Math.max(x1, (r.right - wr.left - MZ.x) / s); y1 = Math.max(y1, (r.bottom - wr.top - MZ.y) / s); }
-    const span = Math.max(x1 - x0, y1 - y0, 1);
-    if (x1 > x0 && span < BW * 0.6) mobZoomTo((x0 + x1) / 2, (y0 + y1) / 2, Math.min(2.6, BW * 0.75 / span), true); else { MZ.z = 1; MZ.x = MZ.y = 0; mobApply(true); }
-    if (wr.top < top - 30 || wr.bottom > innerHeight + 30) window.scrollTo({ top: Math.max(0, wr.top + scrollY - top - 4), behavior: 'smooth' });
-  } else {
-    const el = document.querySelector('#parea .tgt, #parea .paybtn, #parea .payhint');
-    if (el) { const r = el.getBoundingClientRect(); if (r.top < top + 10 || r.bottom > innerHeight - 10) window.scrollBy({ top: r.top - (top + innerHeight) / 2 + r.height / 2, behavior: 'smooth' }); }
-  }
 }
-// gestes sur la carte : pincer pour zoomer, glisser pour se déplacer, double-tap pour revenir / zoomer
-(() => {
-  let T0 = null, lastTap = 0, moved = false;
-  const pts = e => [...e.touches].map(t => [t.clientX, t.clientY]);
-  document.addEventListener('touchstart', e => {
-    LAST_TOUCH = Date.now();
-    const wrap = e.target.closest && e.target.closest('#boardWrap');
-    if (!MOB || !wrap) return;
-    const p = pts(e); moved = false;
-    T0 = { p, z: MZ.z, x: MZ.x, y: MZ.y };
-  }, { passive: true });
-  document.addEventListener('touchmove', e => {
-    if (!T0 || !MOB) return;
-    const p = pts(e), wr = $('#boardWrap').getBoundingClientRect();
-    if (p.length >= 2 && T0.p.length >= 2) {
-      e.preventDefault(); moved = true;
-      const d0 = Math.hypot(T0.p[0][0] - T0.p[1][0], T0.p[0][1] - T0.p[1][1]), d1 = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]);
-      const c0 = [(T0.p[0][0] + T0.p[1][0]) / 2 - wr.left, (T0.p[0][1] + T0.p[1][1]) / 2 - wr.top], c1 = [(p[0][0] + p[1][0]) / 2 - wr.left, (p[0][1] + p[1][1]) / 2 - wr.top];
-      const s0 = MZ.base * T0.z, bx = (c0[0] - T0.x) / s0, by = (c0[1] - T0.y) / s0;
-      MZ.z = Math.max(1, Math.min(4, T0.z * d1 / d0)); const s = MZ.base * MZ.z;
-      MZ.x = c1[0] - bx * s; MZ.y = c1[1] - by * s; mobApply();
-    } else if (p.length === 2) { T0 = { p, z: MZ.z, x: MZ.x, y: MZ.y }; }
-    else if (p.length === 1 && T0.p.length === 1 && MZ.z > 1.01) {
-      const dx = p[0][0] - T0.p[0][0], dy = p[0][1] - T0.p[0][1];
-      if (moved || Math.hypot(dx, dy) > 8) { e.preventDefault(); moved = true; MZ.x = T0.x + dx; MZ.y = T0.y + dy; mobApply(); }
-    }
-  }, { passive: false });
-  document.addEventListener('touchend', e => {
-    if (!T0 || !MOB) return;
-    if (e.touches.length) { T0 = { p: pts(e), z: MZ.z, x: MZ.x, y: MZ.y }; return; }
-    const was = T0; T0 = null;
-    if (moved || was.p.length !== 1) { lastTap = 0; return; }
-    const now = Date.now();
-    if (now - lastTap < 320 && !e.target.closest('.tgt')) {
-      e.preventDefault(); lastTap = 0;
-      if (MZ.z > 1.01) { MZ.z = 1; MZ.x = MZ.y = 0; mobApply(true); }
-      else { const wr = $('#boardWrap').getBoundingClientRect(), s = MZ.base; mobZoomTo((was.p[0][0] - wr.left - MZ.x) / s, (was.p[0][1] - wr.top - MZ.y) / s, 2.2, true); }
-    } else lastTap = now;
-  });
-})();
 // appui long : infobulle (title / data-tip) ou zoom de carte ; tap sur une carte = zoom
 function showZoomTouch(el) {
   const z = $('#zoom'), W = Math.min(300, innerWidth * 0.78), H = W * 472 / 300;
@@ -784,7 +727,7 @@ function showZoomTouch(el) {
 (() => {
   let t = null, sx = 0, sy = 0;
   document.addEventListener('touchstart', e => {
-    clearTimeout(t); if (e.touches.length !== 1) return;
+    LAST_TOUCH = Date.now(); clearTimeout(t); if (e.touches.length !== 1) return;
     const el = e.target.closest && e.target.closest('.zoomable,[title],[data-tip]'); if (!el) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
     t = setTimeout(() => { LONGP = Date.now(); showZoomTouch(el); }, 480);
