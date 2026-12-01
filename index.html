@@ -95,7 +95,7 @@
   .rtok2.empty .tok { opacity:.35; }
   .rtok2 .rx { position:absolute; left:50%; top:50%; transform:translate(-50%,-55%); color:#d01818; font:900 26px/1 sans-serif; text-shadow:0 0 3px #fff, 0 0 2px #fff; pointer-events:none; }
   .rtok2 .rcol { position:absolute; right:-9px; bottom:-7px; width:18px; height:18px; }
-  .sixtok { position:absolute; left:30%; top:43%; width:9%; transform:translate(-50%,-50%); border-radius:50%; box-shadow:0 2px 5px #0007; z-index:4; }
+  .sixtok { position:absolute; left:25%; top:43%; width:9%; transform:translate(-50%,-50%); border-radius:50%; box-shadow:0 2px 5px #0007; z-index:4; }
   .sixtok.used { filter:grayscale(1) brightness(.75); opacity:.75; }
   .sixtok.tgt { box-shadow:0 0 0 3px var(--hot), 0 0 12px 4px #ffb300; cursor:pointer; animation:pulse 1.2s infinite; }
   .hull.six { fill:rgba(220,40,40,.2); stroke:#ff2020; stroke-width:12; }
@@ -378,11 +378,12 @@
   body.mob #promptbar { top:0; padding:4px 4px 0; }
   body.mob #ptabs { pointer-events:auto; margin-bottom:4px; }
   body.mob .pstats { gap:3px; }
-  body.mob .pstat { display:flex; align-items:center; gap:3px; font-size:11px; padding:1px 4px; border-width:1px; border-left-width:4px; border-radius:6px; background:rgba(255,255,255,.96); height:26px; overflow:hidden; }
-  body.mob .pstat .psn { flex:0 1 auto; max-width:38%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  body.mob .pstat { display:flex; flex-wrap:wrap; align-items:center; gap:0 3px; font-size:11px; padding:1px 4px; border-width:1px; border-left-width:4px; border-radius:6px; background:rgba(255,255,255,.96); overflow:hidden; }
+  body.mob .pstat .psn { flex:1 1 auto; max-width:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   body.mob .pstat .aitag { display:none; }
   body.mob .pstat .psrow { display:contents; }
-  body.mob .pstat .psrel { flex:1; min-height:0; gap:1px; flex-wrap:nowrap; overflow:hidden; }
+  body.mob .pstat .psrel { order:10; flex:1 0 100%; min-height:16px; gap:1px 3px; flex-wrap:wrap; overflow:hidden; }
+  body.mob .pstat .psi { margin-left:0 !important; }
   body.mob .pstat .psrel img, body.mob .pstat .psrel svg { width:14px !important; height:14px !important; }
   body.mob .pstat .psrel i b, body.mob .pstat .psi b { font-size:10px; }
   body.mob .pstat .psi img { width:14px; height:14px; }

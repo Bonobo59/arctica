@@ -439,7 +439,15 @@ async function colonize(G, p) {
   if (P.rflora < 1) { log(G, `${pname(G, p)} n'a pas de flore à défausser : colonisation impossible.`); return false; }
   const groups = GROUPS.filter(g => P.release[g] > 0);
   if (!groups.length) { log(G, `${pname(G, p)} n'a aucun jeton Faune dans sa zone de libération.`); return false; }
-  const g = await ask(G, { p, title: 'Colonisation : défaussez 1 flore et choisissez un groupe', targets: Object.fromEntries(groups.map(x => ['release:' + x, x])), options: groups.map(x => ({ v: x, label: GROUP_FR[x] + ` (${P.release[x]})` })) });
+  let g;
+  for (;;) {
+    // le jeton Sixième sens est utilisable dès le début de la colonisation
+    const canSix0 = G.opts.sixth && P.sixth && REGIONS.some(r => G.evPiles[r].length);
+    const tg = Object.fromEntries(groups.map(x => ['release:' + x, x])); if (canSix0) tg['sixth:' + p] = '__sixth';
+    g = await ask(G, { p, title: 'Colonisation : défaussez 1 flore et choisissez un groupe' + (canSix0 ? ' — ou cliquez votre jeton Sixième sens' : ''), targets: tg, options: groups.map(x => ({ v: x, label: GROUP_FR[x] + ` (${P.release[x]})` })) });
+    if (g === '__sixth') { await useSixth(G, p); continue; }
+    break;
+  }
   if (!g) return false;
   P.rflora--; G.flora++;
   log(G, `${pname(G, p)} colonise avec ses ${GROUP_FR[g]}.`);

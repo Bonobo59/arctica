@@ -576,7 +576,7 @@ async function playAnim(ev) {
     const img = card.tagName === 'IMG' ? card : card.querySelector('img'); if (!img) return;
     const r0 = card.getBoundingClientRect(), w0 = img.getBoundingClientRect().width, h0 = w0 * 477 / 303;
     const stack = card.closest('.stackcol'), top = stack ? stack.getBoundingClientRect() : r0;
-    const W = Math.round(w0 + (230 - w0) / 2), H = W * 477 / 303, cx = r0.left + r0.width / 2, cy = r0.top + Math.min(r0.height, h0) / 2;
+    const W = Math.round(w0 + Math.max(0, 230 - w0) / 4), H = W * 477 / 303, cx = r0.left + r0.width / 2, cy = r0.top + Math.min(r0.height, h0) / 2;
     const f = document.createElement('div'); f.className = 'flyback ' + ev.kind;
     f.innerHTML = `<img src="${hdSrc(img.getAttribute('src'))}"><span class="hl"></span>`;
     document.body.appendChild(f);
