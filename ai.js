@@ -1,9 +1,9 @@
 // ARCTICA – IA : évaluation pondérée + simulations (rejeu de l'étape en cours), poids entraînés par auto-jeu
 'use strict';
 const AI_FEATURES = ['pb', 'main', 'faune_lib', 'flore_lib', 'roue_faune', 'roue_flore', 'pv_cartes', 'nb_cartes', 'gen_retournee',
-  'en_danger', 'majorites', 'jetons_carte', 'cercle_sur', 'cercle_fonte', 'reserve_vide', 'habiletes_devant', 'badges'];
-const AI_FEAT_FR = ['Points de biodiversité', 'Cartes en main', 'Faune libérée', 'Flore libérée', 'Faune sur les roues', 'Flore sur les roues', 'PV des cartes posées', 'Nombre de cartes posées', 'Générations retournées', 'Espèces en danger', 'Majorités probables', 'Jetons sur la carte', 'Jetons sur le cercle', 'Jetons sur la banquise qui fond', 'Groupes épuisés en réserve', 'Habiletés de devant', 'Familles différentes'];
-const AI_DEFAULT_W = [1, 0.6, 1.4, 0.8, 0.9, 0.45, 1, 0.8, 2, -0.7, 0.9, 0.6, 0.4, -0.6, -0.4, 0.3, 0.35];
+  'en_danger', 'majorites', 'jetons_carte', 'cercle_sur', 'cercle_fonte', 'reserve_vide', 'habiletes_devant', 'badges', 'asym_progres'];
+const AI_FEAT_FR = ['Points de biodiversité', 'Cartes en main', 'Faune libérée', 'Flore libérée', 'Faune sur les roues', 'Flore sur les roues', 'PV des cartes posées', 'Nombre de cartes posées', 'Générations retournées', 'Espèces en danger', 'Majorités probables', 'Jetons sur la carte', 'Jetons sur le cercle', 'Jetons sur la banquise qui fond', 'Groupes épuisés en réserve', 'Habiletés de devant', 'Familles différentes', 'Progrès vers le retournement asymétrique'];
+const AI_DEFAULT_W = [1, 0.6, 1.4, 0.8, 0.9, 0.45, 1, 0.8, 2, -0.7, 0.9, 0.6, 0.4, -0.6, -0.4, 0.3, 0.35, 2];
 const AI_DEFAULT_OPP = 0.5;
 const AI_LEVELS = {
   facile: { rollouts: 0, noise: 0.35, lambda: 0.2 },
@@ -11,7 +11,7 @@ const AI_LEVELS = {
   difficile: { rollouts: 2, noise: 0, lambda: 0.5, maxCand: 40 }
 };
 const AI = {
-  W: (typeof AI_TRAINED !== 'undefined' ? AI_TRAINED.w : AI_DEFAULT_W).slice(),
+  W: typeof AI_TRAINED !== 'undefined' ? [...AI_TRAINED.w, ...AI_DEFAULT_W.slice(AI_TRAINED.w.length)] : AI_DEFAULT_W.slice(),
   OPP: typeof AI_TRAINED !== 'undefined' ? AI_TRAINED.opp : AI_DEFAULT_OPP,
   snap: null, answers: [], plan: null, stats: { rollouts: 0 },
   beginStep(snapStr) { this.snap = snapStr; this.answers = []; },
@@ -64,7 +64,27 @@ function aiFeatures(G, p) {
   f[14] = GROUPS.filter(g => P.supply[g] === 0).length;
   for (const col of ['L', 'S']) { const ref = P.cols[col][0]; f[15] += late * (typeof ref === 'number' ? effStrength(CARD[ref].ability) : effStrength(genEffects(G, p, col, 'ability'))); }
   f[16] = badgeCount(G, p, 'diff') * late;
+  // Générations asymétriques : avancement vers la condition de retournement (0 à 1 par carte non retournée)
+  if (P.genId) for (const col of ['L', 'S']) { const id = P.genId[col]; if (id && !P.gen[col]) f[17] += asymProgress(G, p, ASYM[id].cond) * (0.4 + 0.6 * late); }
   return f;
+}
+function asymProgress(G, p, c) {
+  const P = G.players[p], ids = [...P.cols.L, ...P.cols.S].filter(x => typeof x === 'number'), cnt = g => ids.filter(i => CARD[i].group === g).length;
+  const fr = (a, b) => Math.max(0, Math.min(1, a / b));
+  switch (c.t) {
+    case 'badges': { let a = 0, b = 0; for (const [g, n] of Object.entries(c.req)) { a += Math.min(cnt(g), n); b += n; } return a / b; }
+    case 'mammals': return fr(cnt('land') + cnt('mar'), c.n);
+    case 'end': return fr(ids.filter(i => CARD[i].end).length, c.n);
+    case 'diff': return fr(new Set(ids.map(i => CARD[i].group)).size, c.n);
+    case 'same': return fr(Math.max(0, ...GROUPS.map(cnt)), c.n);
+    case 'colL': return fr(P.cols.L.length - 1, c.n - 1);
+    case 'colS': return fr(P.cols.S.length - 1, c.n - 1);
+    case 'total': return fr(P.cols.L.length + P.cols.S.length - 2, c.n - 2);
+    case 'noRing': { let k = 0; for (const arr of G.ring.tokens) for (const t of arr) if (t.p === p) k++; return 1 / (1 + k); }
+    case 'colo4': return P.flags && P.flags.colo4 ? 1 : 0.9 * fr(Math.max(0, ...GROUPS.map(g => P.release[g] || 0)), 4) * (P.rflora > 0 ? 1 : 0.6);
+    case 'collapse': return P.flags && P.flags.collapse ? 1 : 0.5 * fr(6 - Math.min(...GROUPS.map(g => P.supply[g])), 6);
+  }
+  return 0;
 }
 function aiValueAbs(G, p, W) { W = W || AI.W; if (G.over && G.final) return G.final[p].total; const f = aiFeatures(G, p); let v = 0; for (let i = 0; i < f.length; i++) v += W[i] * f[i]; return v; }
 function aiValue(G, p, W, opp) {
