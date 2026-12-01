@@ -5,7 +5,9 @@ let ANIM = true, prevRot = null, prevStack = null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const BW = 1562, BC = 781;
+const BW = 1562, BC = 781, LAYER_H = Math.round(891 * 1562 / 2168);
+// contours exacts des espaces partagés (masques extraits de la carte)
+const SHARED_MASK = {"bear|A|11": [1322, 700, 134, 175], "bear|A|13": [1275, 882, 177, 150], "lynx|A|9": [435, 1178, 135, 240], "eagle|A|12": [445, 88, 279, 126], "bear|B|11": [1322, 701, 133, 174], "bear|B|12": [1275, 882, 176, 150], "lynx|B|9": [435, 1178, 134, 240], "eagle|B|12": [445, 88, 279, 126]};
 const TOK_MAP = 53;          // diamètre d'un jeton sur la carte = rond d'emplacement
 const PB_SCALE = 0.46;       // échelle du plateau joueur (plateau.png = 973 × 725)
 const GEARS = {              // roues du plateau joueur (coordonnées plateau.png)
@@ -106,10 +108,11 @@ function renderBoard() {
   }
   // liserés : région comptée (vert) et sous-régions touchées par un événement (rouge)
   { const sps = Object.values(M.spaces), hulls = [];
-    if (G.majShow) hulls.push(['maj', sps.filter(s => s.region === G.majShow)]);
-    for (const [r, k] of G.evShow || []) hulls.push(['ev', sps.filter(s => s.region === r && s.sub === k)]);
-    if (SIXHL) hulls.push(['six', sps.filter(s => s.region === SIXHL[0] && s.sub === SIXHL[1])]);
-    if (pending && pending.spec.regions && !pending.ai && !pending.wait) for (const r of pending.spec.regions) hulls.push(['pick', sps.filter(s => s.region === r), 'region:' + r]);
+    const mask = (cls, src, r) => `<div class="layer rmask ${cls}" style="height:${LAYER_H}px;transform:rotate(${REGION_ANGLE[r]}deg);-webkit-mask-image:url(${src});mask-image:url(${src})"></div>`;
+    if (G.majShow) h += mask('maj', `img/${G.majShow}_${G.map.sides[G.majShow]}.webp`, G.majShow);
+    for (const [r, k] of G.evShow || []) h += mask('ev', `img/ev_${r}_${k}.webp`, r);
+    if (SIXHL) h += mask('six', `img/ev_${SIXHL[0]}_${SIXHL[1]}.webp`, SIXHL[0]);
+    if (pending && pending.spec.regions && !pending.ai && !pending.wait) for (const r of pending.spec.regions) { h += mask('pick', `img/${r}_${G.map.sides[r]}.webp`, r); hulls.push(['pick', sps.filter(s => s.region === r), 'region:' + r]); }
     if (hulls.length) h += `<svg class="hulls ${hulls.some(x => x[0] === 'pick') ? 'top' : ''}" viewBox="0 0 ${BW} ${BW}">${hulls.map(([c, l, k]) => l.length ? `<path class="hull ${c} ${k ? 'tgt' : ''}" ${k ? `data-k="${k}"` : ''} d="${hullPath(l.map(s => [BC + s.bx, BC + s.by]), c === 'pick' ? 40 : 58)}"/>` : '').join('')}</svg>`; }
   // tuiles banquise (illustrations des tuiles) + zones cliquables
   const iceW = 336, iceH = 109, cell = [467, 152];
@@ -118,10 +121,10 @@ function renderBoard() {
     const t = (c - 90) * Math.PI / 180, x = BC + 381 * Math.cos(t), y = BC + 381 * Math.sin(t);
     if (ice != null) {
       const k = ice - 1, sx = iceW / 466, sy = iceH / 151;
-      h += `<div class="icetile" style="left:${x - iceW / 2}px;top:${y}px;width:${iceW}px;height:${iceH}px;transform:rotate(${c}deg);background-size:${937 * sx}px ${455 * sy}px;background-position:-${(k % 2) * 468 * sx}px -${Math.floor(k / 2) * 152 * sy}px" title="Banquise ${ice} : ${esc(bonusText([ICE_BONUS[ice]]))}"></div>`;
+      h += `<div class="icetile ${tgt('ring:' + s) ? 'tgt' : ''}" style="left:${x - iceW / 2}px;top:${y}px;width:${iceW}px;height:${iceH}px;transform:rotate(${c}deg);background-size:${937 * sx}px ${455 * sy}px;background-position:-${(k % 2) * 468 * sx}px -${Math.floor(k / 2) * 152 * sy}px" title="Banquise ${ice} : ${esc(bonusText([ICE_BONUS[ice]]))}"></div>`;
     }
     const tt = tgt('ring:' + s);
-    h += `<div class="ringzone ${tt ? 'tgt' : ''}" data-k="ring:${s}" data-a="ring:${s}" style="left:${x - 150}px;top:${y}px;transform:rotate(${c}deg)" title="${ice != null ? 'Banquise ' + ice : 'Zone de fonte'} : ${esc(bonusText(ringBonus(G, s)))}"></div>`;
+    h += `<div class="ringzone ${tt ? (ice != null ? 'tgt onice' : 'tgt') : ''}" data-k="ring:${s}" data-a="ring:${s}" style="left:${x - 150}px;top:${y}px;transform:rotate(${c}deg)" title="${ice != null ? 'Banquise ' + ice : 'Zone de fonte'} : ${esc(bonusText(ringBonus(G, s)))}"></div>`;
   }
   // plateau d'action
   h += `<img class="abimg" src="img/actionboard.webp" style="left:${BC - 385}px;top:${BC - 385}px;width:770px">`;
@@ -158,6 +161,7 @@ function renderBoard() {
   for (const sp of Object.values(M.spaces)) {
     const x = BC + sp.bx, y = BC + sp.by, t = tgt('space:' + sp.id), toks = G.map.tokens[sp.id] || [];
     const hl = pending && pending.spec.highlight === 'space:' + sp.id, R = sp.shared ? 44 : TOK_MAP / 2;
+    if (sp.shared && (t || hl) && SHARED_MASK[sp.id]) { const [mx, my, mw, mh] = SHARED_MASK[sp.id], src = `img/sh/${sp.id.replace(/\|/g, '_')}.png`; h += `<div class="shm" style="left:${mx}px;top:${my}px;width:${mw}px;height:${mh}px;-webkit-mask-image:url(${src});mask-image:url(${src})"></div>`; }
     h += `<div class="mspace ${sp.shared ? 'shared' : ''} ${t ? 'tgt' : ''} ${hl ? 'hl' : ''}" data-k="space:${sp.id}" style="left:${x - R}px;top:${y - R}px;width:${2 * R}px;height:${2 * R}px" title="${esc(`${REGION_FR[sp.region]} – sous-région ${sp.sub}\n${sp.g.map(g => GROUP_FR[g]).join(' / ')}${sp.shared ? ' (espace partagé)' : ''}\nBonus : ${bonusText(sp.b) || 'aucun'}${sp.cost ? '\nCoût : défausser ' + sp.cost[2] + (sp.cost[1] === 'c' ? ' carte' : ' flore') : ''}`)}">`;
     toks.forEach((tk, i) => {
       const off = sp.shared ? [[-17, -17], [17, -17], [-17, 17], [17, 17], [0, 0], [-34, 0], [34, 0], [0, -34], [0, 34]][i % 9] : [0, 0];
@@ -243,7 +247,7 @@ function columnHTML(P, col) {
 }
 function renderAutoma(p) {
   const P = G.players[p], w = 108;
-  let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => P.supply[g] ? `<span class="rtok2" data-a="supply:${g}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>` : `<span class="rtok2 empty" data-a="supply:${g}">${tokenImg(P.color, g, 30)}<i class="rx">✕</i></span>`).join('')}<span class="rlabel score">${P.bp} PB</span></div>`;
+  let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => P.supply[g] ? `<span class="rtok2" data-a="supply:${g}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>` : `<span class="rtok2 empty" data-a="supply:${g}">${tokenImg(P.color, g, 30)}<i class="rx">✕</i></span>`).join('')}<span class="pvscore" title="Points de biodiversité"><b>${P.bp}</b></span></div>`;
   h += `<div class="acolwrap"><div class="column"><div class="coltitle">Colonne de l'Automa <small>${P.acol.length}${P.agen ? '' : '/6'}</small></div><div class="stackcol">`;
   for (let i = P.acol.length - 1; i >= 1; i--) h += `<div class="banner" data-k="col:A:${i}"><img class="zoomable" src="${cardSrc(P.acol[i], P)}" width="${w}" data-tip="${esc(cardTip(P.acol[i], P))}"></div>`;
   h += cardHTML(P.acol[0], w, P, 'col:A:0', 'front') + `</div></div>`;
@@ -254,7 +258,7 @@ function renderPlayer(p) {
   if (G.players[p].automa) return renderAutoma(p);
   RP = p;
   const P = G.players[p], s = PB_SCALE;
-  let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => P.supply[g] ? `<span class="rtok2" data-a="supply:${g}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>` : `<span class="rtok2 empty" data-a="supply:${g}" title="Plus aucun ${GROUP_FR[g]} en réserve : effondrement en fin de manche 2 et 3">${tokenImg(P.color, g, 30)}<i class="rx">✕</i><img class="rcol" src="img/ic_collapse.webp" alt=""></span>`).join('')}<span class="rlabel score">${P.bp} PB</span></div>`;
+  let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => P.supply[g] ? `<span class="rtok2" data-a="supply:${g}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>` : `<span class="rtok2 empty" data-a="supply:${g}" title="Plus aucun ${GROUP_FR[g]} en réserve : effondrement en fin de manche 2 et 3">${tokenImg(P.color, g, 30)}<i class="rx">✕</i><img class="rcol" src="img/ic_collapse.webp" alt=""></span>`).join('')}<span class="pvscore" title="Points de biodiversité"><b>${P.bp}</b></span></div>`;
   h += `<div class="pmain">${columnHTML(P, 'L')}<div class="pboard"><div class="plateau" style="width:${973 * s}px;height:${725 * s}px">`;
   h += ['A', 'L', 'S', 'T'].map(k => gearHTML(P, k)).join('');
   h += `<div class="release">`;
@@ -282,7 +286,7 @@ function boardOrder() { const me = mySeat(); return [me, ...G.players.map((_, i)
 function statBox(p) {
   const P = G.players[p], rel = GROUPS.filter(g => P.release[g] > 0);
   return `<button class="pstat ${pending && pending.spec.p === p ? 'act' : ''}" data-view="${p}" style="--pc:${PLAYER_COLORS[P.color].css}">
-    <span class="psn">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''}</span><span class="psb">${P.bp} PB</span>
+    <span class="psn">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''}</span><span class="pvscore" data-a="pv:${p}" title="Points de biodiversité"><b>${P.bp}</b></span>
     <span class="psrow"><span class="psrel" title="Zone de libération">${rel.map(g => `<i title="${GROUP_FR[g]}">${tokenImg(P.color, g, 24)}<b>${P.release[g]}</b></i>`).join('')}${P.rflora ? `<i title="Flore">${tokenImg(P.color, 'flora', 24)}<b>${P.rflora}</b></i>` : ''}</span>
     ${P.automa ? `<i class="psi" data-a="phand:${p}" title="Cartes dans la colonne de l'Automa"><img src="img/ic_hand.webp" alt=""><b>${P.acol.length}</b></i>` : `<i class="psi" data-a="phand:${p}" title="Cartes en main"><img src="img/ic_hand.webp" alt=""><b>${P.hand.length}</b></i>`}<i class="psi" title="Animaux en danger dans les colonnes"><img src="img/badge_end.webp" alt=""><b>${badgeCount(G, p, 'end')}</b></i></span></button>`;
 }
@@ -291,7 +295,7 @@ function renderPlayers() {
   const me = mySeat();
   $('#parea').innerHTML = boardOrder().map(p => {
     const P = G.players[p];
-    return `<div class="pb ${p === me ? 'me' : 'opp'}" data-p="${p}">${p === me ? '' : `<div class="pbhead" style="--pc:${PLAYER_COLORS[P.color].css}">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''} · ${P.bp} PB</div>`}${renderPlayer(p)}</div>`;
+    return `<div class="pb ${p === me ? 'me' : 'opp'}" data-p="${p}">${p === me ? '' : `<div class="pbhead" style="--pc:${PLAYER_COLORS[P.color].css}">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''} <span class="pvscore"><b>${P.bp}</b></span></div>`}${renderPlayer(p)}</div>`;
   }).join('');
   RP = null;
 }
@@ -405,7 +409,7 @@ async function playAnim(ev) {
     const a = anchor(ev.from), b = ev.toP != null ? (document.querySelector(`.pb[data-p="${ev.toP}"] [data-a="${ev.to}"]`) || anchor(ev.to)) : anchor(ev.to); if (!a || !b) return;
     const ca = center(a), cb = center(b), scale = parseFloat(getComputedStyle($('#boardInner')).transform.split(',')[0].slice(7)) || 1;
     const sz = TOK_MAP * scale;
-    await flyToken(tokenImg(ev.color != null ? ev.color : P.color, ev.g, sz), ca, cb, 800);
+    await flyToken(tokenImg(ev.color != null ? ev.color : P.color, ev.g, sz), ca, cb, ev.quick ? 480 : 800);
     return;
   }
   if (ev.t === 'card') {
@@ -442,7 +446,7 @@ async function playAnim(ev) {
     }
     // gains : un logo PV vide vole vers la case du joueur pour chaque point
     for (let k = 0; k < order.length; k++) {
-      const q = order[k], from = document.querySelector(`[data-a="majpv:${ev.r}:${k}"]`) || document.querySelector(`[data-maj="${ev.r}"]`), to = document.querySelector(`[data-view="${q}"]`);
+      const q = order[k], from = document.querySelector(`[data-a="majpv:${ev.r}:${k}"]`) || document.querySelector(`[data-maj="${ev.r}"]`), to = document.querySelector(`[data-a="pv:${q}"]`) || document.querySelector(`[data-view="${q}"]`);
       if (!from || !to || !ev.pts[q]) continue;
       for (let i = 0; i < ev.pts[q]; i++) { flyToken('<span class="pvb sm"></span>', center(from), center(to), 520); await sleep(140); }
       await sleep(450);
@@ -499,6 +503,72 @@ async function playAnim(ev) {
       await sleep(60);
     }
     f.remove(); return;
+  }
+  if (ev.t === 'paycards') {
+    // les cartes payées quittent la main et filent vers la défausse
+    const els = ev.ids.map(id => anchor('hand:' + id)).filter(Boolean);
+    await Promise.all(els.map((el, k) => { const r = el.getBoundingClientRect(), f = document.createElement('img'); f.src = el.getAttribute('src'); f.className = 'flycard'; document.body.appendChild(f); el.style.visibility = 'hidden';
+      return f.animate([{ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', transform: 'rotate(0deg)', opacity: 1 }, { left: r.left + 'px', top: r.top - 50 + 'px', width: r.width + 'px', transform: 'rotate(-6deg)', opacity: 1, offset: .3 }, { left: innerWidth + 60 + 'px', top: innerHeight - 120 + 'px', width: r.width * .6 + 'px', transform: 'rotate(40deg)', opacity: 0 }], { duration: 750, delay: k * 120, easing: 'ease-in', fill: 'forwards' }).finished.then(() => f.remove()); }));
+    return;
+  }
+  if (ev.t === 'payflora') {
+    const a = q('[data-a="relflora"]'); if (!a) return;
+    const c = center(a);
+    for (let k = 0; k < ev.n; k++) { flyToken(tokenImg(P.color, 'flora', 34), c, [innerWidth + 40, c[1] - 140], 650); await sleep(160); }
+    await sleep(520); return;
+  }
+  if (ev.t === 'gain') {
+    // bonus d'une connexion : du milieu de la liaison jusqu'au joueur
+    const a = document.querySelector(`[data-k="space:${ev.from[0]}"]`), b = document.querySelector(`[data-k="space:${ev.from[1]}"]`); if (!a || !b) return;
+    const ca = center(a), cb = center(b), mid = [(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2];
+    const icons = [];
+    for (const e of ev.effs) for (let k = 0; k < Math.min(e.n || 1, 6); k++) {
+      if (e.t === 'bp') icons.push(['<span class="pvb sm"></span>', `[data-a="pv:${ev.p}"]`]);
+      else if (e.t === 'flora') icons.push([tokenImg(P.color, 'flora', 30), `[data-a="pv:${ev.p}"]`]);
+      else if (e.t === 'draw') icons.push(['<img src="img/cards/back.webp" style="width:30px;border-radius:3px">', `[data-a="phand:${ev.p}"]`]);
+    }
+    if (!icons.length) return;
+    const pulse = document.createElement('div'); pulse.className = 'linkpulse'; pulse.style.left = mid[0] + 'px'; pulse.style.top = mid[1] + 'px'; document.body.appendChild(pulse); setTimeout(() => pulse.remove(), 700);
+    for (const [html, sel] of icons) { const to = document.querySelector(sel) || document.querySelector(`[data-view="${ev.p}"]`); if (to) flyToken(html, mid, center(to), 700); await sleep(150); }
+    await sleep(600); return;
+  }
+  if (ev.t === 'genflip' || ev.t === 'cardfront') {
+    // retournement de la Génération (mise en avant puis flip) / carte remise à l'avant (inverse du passage à l'arrière)
+    const card = anchor(`col:${ev.col}:${ev.idx}`); if (!card) return;
+    const img = card.tagName === 'IMG' ? card : card.querySelector('img'); if (!img) return;
+    const r0 = card.getBoundingClientRect(), w0 = img.getBoundingClientRect().width, h0 = w0 * 477 / 303;
+    const stack = card.closest('.stackcol'), front = stack ? stack.querySelector('[data-k$=":0"]') || stack.lastElementChild : card, fr = front.getBoundingClientRect();
+    const W = Math.round(w0 + (230 - w0) / 2), H = W * 477 / 303, cx = r0.left + r0.width / 2, cy = r0.top + Math.min(r0.height, h0) / 2;
+    const tx = Math.min(innerWidth - W - 10, Math.max(10, cx - W / 2)), ty = Math.min(innerHeight - H - 10, Math.max(60, cy - H / 2));
+    const f = document.createElement('div'); f.className = 'flyback'; f.innerHTML = `<img src="${hdSrc(img.getAttribute('src'))}">`; document.body.appendChild(f);
+    card.style.visibility = 'hidden';
+    await f.animate([{ left: r0.left + 'px', top: r0.top + 'px', width: w0 + 'px' }, { left: tx + 'px', top: ty + 'px', width: W + 'px' }], { duration: 420, easing: 'ease-out', fill: 'forwards' }).finished;
+    await sleep(350);
+    if (ev.t === 'genflip') {
+      const im = f.querySelector('img');
+      await f.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).finished;
+      im.src = hdSrc(img.getAttribute('src').replace('-front.webp', '-back.webp'));
+      await f.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 260, easing: 'ease-out', fill: 'forwards' }).finished;
+      f.animate([{ boxShadow: '0 0 0 0 #ffd54f' }, { boxShadow: '0 0 30px 12px #ffd54f' }, { boxShadow: '0 0 0 0 #ffd54f' }], { duration: 900 }); await sleep(900);
+    }
+    await f.animate([{ left: tx + 'px', top: ty + 'px', width: W + 'px' }, { left: fr.left + 'px', top: fr.top + 'px', width: fr.width + 'px' }], { duration: 520, easing: 'ease-in-out', fill: 'forwards' }).finished;
+    f.remove(); return;
+  }
+  if (ev.t === 'finalpv') {
+    // décompte final : PV de chaque carte, puis de chaque ressource libérée, puis de chaque paire de jetons sur les roues
+    const P2 = G.players[ev.p], to = document.querySelector(`[data-a="pv:${ev.p}"]`); if (!to || !root) return;
+    const tc = center(to), shot = async (el, label) => { if (!el) return; const c = center(el); el.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6) drop-shadow(0 0 8px #ffd54f)' }, { filter: 'brightness(1)' }], { duration: 400 }); flyToken(`<span class="pvb sm"><b>${label}</b></span>`, c, tc, 600); await sleep(170); };
+    root.scrollIntoView({ block: 'nearest' }); await sleep(150);
+    if (P2.automa) {
+      for (let i = 0; i < P2.acol.length; i++) { const id = P2.acol[i]; if (typeof id === 'number' && CARD[id].vp) await shot(root.querySelector(`[data-k="col:A:${i}"]`), CARD[id].vp); }
+    } else {
+      for (const col of ['L', 'S']) for (let i = 0; i < P2.cols[col].length; i++) { const id = P2.cols[col][i]; if (typeof id === 'number' && CARD[id].vp) await shot(root.querySelector(`[data-k="col:${col}:${i}"]`), CARD[id].vp); }
+      for (const g of GROUPS) for (let k = 0; k < P2.release[g]; k++) await shot(root.querySelector(`[data-k="release:${g}"]`), 1);
+      for (let k = 0; k < P2.rflora; k++) await shot(root.querySelector('[data-a="relflora"]'), 1);
+      const toks = []; for (const col of ['L', 'S']) P2.wheels[col].forEach((t, i) => { if (t) toks.push(root.querySelector(`[data-a="wslot:${col}:${i}"]`)); });
+      for (let k = 0; k + 1 < toks.length; k += 2) await shot(toks[k + 1], 1);
+    }
+    await sleep(500); if (!isSolo(G)) window.scrollTo({ top: 0, behavior: 'smooth' }); return;
   }
   if (ev.t === 'cardback') {
     const card = anchor(`col:${ev.col}:${ev.idx}`); if (!card) return;

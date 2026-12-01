@@ -209,7 +209,8 @@ async function chooseCards(G, p, n, title, exclude = []) {
   if (pool.length <= n) return pool.slice(0, n);
   return ask(G, { p, title, multi: n, targets: Object.fromEntries(pool.map(id => ['hand:' + id, id])) });
 }
-function discardCards(G, p, ids) { const P = G.players[p]; for (const id of ids) { P.hand.splice(P.hand.indexOf(id), 1); G.discard.push(id); } }
+async function discardCards(G, p, ids) { const P = G.players[p]; if (ids.length) await UI.anim(G, { t: 'paycards', p, ids }); for (const id of ids) { P.hand.splice(P.hand.indexOf(id), 1); G.discard.push(id); } }
+async function payFlora(G, p, n) { const P = G.players[p]; if (n > 0) await UI.anim(G, { t: 'payflora', p, n }); P.rflora -= n; G.flora += n; }
 
 // ---------- effets ----------
 async function runEffects(G, p, effs, ctx = {}) {
@@ -239,16 +240,16 @@ async function runEffects0(G, p, effs, ctx) {
       case 'play': await playFauna(G, p, e.red, { optional: true, depth: ctx.depth }); break;
       case 'payFlora':
         if (P.rflora < e.n || !(await yesNo(G, p, `Payer ${e.n} flore (zone de libération) pour : ${ctx.rest || 'la suite'} ?`))) { log(G, `${pname(G, p)} ne paie pas : effets suivants ignorés.`); return; }
-        P.rflora -= e.n; G.flora += e.n; log(G, `${pname(G, p)} paie ${e.n} flore.`); break;
+        await payFlora(G, p, e.n); log(G, `${pname(G, p)} paie ${e.n} flore.`); break;
       case 'payCards':
         if (P.hand.length < e.n || !(await yesNo(G, p, `Défausser ${e.n} carte${e.n > 1 ? 's' : ''} pour : ${ctx.rest || 'la suite'} ?`))) { log(G, `${pname(G, p)} ne paie pas : effets suivants ignorés.`); return; }
-        discardCards(G, p, await chooseCards(G, p, e.n, `Choisissez ${e.n} carte(s) à défausser`)); break;
+        await discardCards(G, p, await chooseCards(G, p, e.n, `Choisissez ${e.n} carte(s) à défausser`)); break;
       case 'bpPer': { let v = e.n * badgeCount(G, p, e.badge); if (e.max) v = Math.min(v, e.max); gainBP(G, p, v, `badges ${GROUP_FR[e.badge]}`); break; }
       case 'drawPer': { let v = e.n * badgeCount(G, p, e.badge); if (e.max) v = Math.min(v, e.max); await drawCards(G, p, v); break; }
       case 'six': {
         const t = ctx.ringToken;
         if (t && P.hand.length && await yesNo(G, p, 'Banquise 6 : défausser 1 carte pour ramener ce jeton dans votre zone de libération et gagner 3 PB ?')) {
-          discardCards(G, p, await chooseCards(G, p, 1, 'Carte à défausser'));
+          await discardCards(G, p, await chooseCards(G, p, 1, 'Carte à défausser'));
           const arr = G.ring.tokens[t.sec]; arr.splice(arr.indexOf(t.tok), 1); P.release[t.tok.g]++; ST(G, p).six++; gainBP(G, p, 3, 'banquise 6');
         }
         break;
@@ -329,7 +330,9 @@ async function moveCard(G, p, col) {
   if (!Object.keys(targets).length) return;
   const v = await ask(G, { p, title: `Déplacer une carte à l'avant de ${col === 'any' ? 'une colonne' : 'la colonne ' + (col === 'L' ? 'longue' : 'courte')}`, targets, options: [{ v: null, label: 'Ne rien déplacer' }] });
   if (!v) return;
-  const [c, i] = v, ref = P.cols[c].splice(i, 1)[0]; P.cols[c].unshift(ref);
+  const [c, i] = v;
+  await UI.anim(G, { t: 'cardfront', p, col: c, idx: i });
+  const ref = P.cols[c].splice(i, 1)[0]; P.cols[c].unshift(ref);
   log(G, `${pname(G, p)} place ${cardLabel(ref)} à l'avant de sa colonne.`);
 }
 async function devour(G, p, ctx) {
@@ -338,8 +341,10 @@ async function devour(G, p, ctx) {
   if (!opts.length) { log(G, `${pname(G, p)} n'a aucune proie dans sa zone de libération.`); return; }
   const v = await ask(G, { p, title: `Prédateur (${CARD[ctx.card].fr}) : dévorer quel jeton ?`, targets: Object.fromEntries(opts.map(x => ['release:' + x, x])), options: [...opts.map(x => ({ v: x, label: GROUP_FR[x] })), { v: null, label: 'Ne pas dévorer' }] });
   if (!v) return;
+  await UI.anim(G, { t: 'lose', p, g: v, from: 'release:' + v });
   P.release[v]--; P.supply[v]++;
-  const k = Math.min(2, P.supply[g]); P.supply[g] -= k; P.release[g] += k;
+  const k = Math.min(2, P.supply[g]);
+  for (let j = 0; j < k; j++) { await UI.anim(G, { t: 'fly', p, g, from: 'supply:' + g, to: 'release:' + g, quick: true }); P.supply[g]--; P.release[g]++; }
   log(G, `${pname(G, p)} dévore un ${GROUP_FR[v]} et gagne ${k} ${GROUP_FR[g]}.`);
 }
 async function doMigration(G, p, n) {
@@ -353,7 +358,7 @@ async function doMigration(G, p, n) {
     const [sec, i] = v, tok = G.ring.tokens[sec][i];
     let dest = (sec + 1) % 6; const path = [dest];
     if (tok.g === 'bird' || tok.g === 'land') { let guard = 0; while (G.ring.ice[dest] == null && guard++ < 6) { dest = (dest + 1) % 6; path.push(dest); } }
-    await UI.anim(G, { t: 'path', p, g: tok.g, from: `ringtok:${sec}:${i}`, path: path.map(s => 'ring:' + s) });
+    await UI.anim(G, { t: 'path', p, g: tok.g, from: `ringtok:${sec}:${i}`, path: ['ring:' + dest] });
     G.ring.tokens[sec].splice(i, 1); G.ring.tokens[dest].push(tok); 
     log(G, `${pname(G, p)} migre un ${GROUP_FR[tok.g]} vers ${G.ring.ice[dest] != null ? 'la banquise ' + G.ring.ice[dest] : 'une zone de fonte'}.`);
     ST(G, p).migrations++;
@@ -378,20 +383,22 @@ async function playFauna(G, p, red = 0, o = {}) {
       if (r === 'back') { P.cols[c.col].shift(); P.hand.splice(idx, 0, id); continue; }
       disc = r;
     }
-    discardCards(G, p, disc);
+    await discardCards(G, p, disc);
     log(G, `${pname(G, p)} joue <i>${c.fr}</i> (${c.col === 'L' ? 'longue' : 'courte'}, coût ${cost}).`);
     await runEffects(G, p, c.play, { card: id, depth: o.depth });
-    checkFlips(G, p);
+    await checkFlips(G, p);
     return true;
   }
 }
-function checkFlips(G, p) {
+async function checkFlips(G, p) {
   const P = G.players[p];
   for (const col of ['L', 'S']) {
     if (P.gen[col]) continue;
     const aid = P.genId && P.genId[col];
     if (aid ? !asymCondOk(G, p, ASYM[aid].cond) : P.cols[col].length < GEN[col].flipAt) continue;
-    P.gen[col] = true; const ref = 'G' + col, c = P.cols[col]; c.splice(c.indexOf(ref), 1); c.unshift(ref);
+    const ref = 'G' + col, c = P.cols[col];
+    await UI.anim(G, { t: 'genflip', p, col, idx: c.indexOf(ref) });
+    P.gen[col] = true; c.splice(c.indexOf(ref), 1); c.unshift(ref);
     log(G, `${pname(G, p)} retourne sa carte Génération ${col === 'L' ? 'longue' : 'courte'} !`);
   }
 }
@@ -455,8 +462,8 @@ async function placeToken(G, p, g, sid) {
   const P = G.players[p], M = buildMap(G), sp = M.spaces[sid];
   if (sp.cost) {
     const m = sp.cost.match(/^x([cf])(\d)$/);
-    if (m[1] === 'c') discardCards(G, p, await chooseCards(G, p, +m[2], `Coût de l'espace : défaussez ${m[2]} carte(s)`));
-    else { P.rflora -= +m[2]; G.flora += +m[2]; }
+    if (m[1] === 'c') await discardCards(G, p, await chooseCards(G, p, +m[2], `Coût de l'espace : défaussez ${m[2]} carte(s)`));
+    else await payFlora(G, p, +m[2]);
   }
   await UI.anim(G, { t: 'fly', p, g, from: 'release:' + g, to: 'space:' + sid });
   P.release[g]--; (G.map.tokens[sid] = G.map.tokens[sid] || []).push({ p, g });
@@ -467,8 +474,11 @@ async function placeToken(G, p, g, sid) {
     const ot = G.map.tokens[other]; if (!ot || !ot.length || M.spaces[other].shared) continue;
     const q = ot[0].p;
     log(G, `Connexion créée ${q === p ? '' : 'avec ' + pname(G, q) + ' '}: ${bonusText(L.bonus) || 'aucun bonus'}.`);
+    const be = bonusToEffects(L.bonus);
+    await UI.anim(G, { t: 'gain', p, from: [sid, other], effs: G.players.length === 2 ? [{ t: 'bp', n: 1 }, ...be] : be });
+    if (q !== p && be.length) await UI.anim(G, { t: 'gain', p: q, from: [sid, other], effs: G.players[q].automa ? be.filter(e => e.t === 'bp') : be });
     if (G.players.length === 2) gainBP(G, p, 1, 'connexion à 2 joueurs', 'colony');
-    await runEffects(G, p, bonusToEffects(L.bonus), { src: 'colony' });
+    await runEffects(G, p, be, { src: 'colony' });
     if (q !== p) await runEffects(G, q, bonusToEffects(L.bonus).filter(e => !G.players[q].automa || e.t === 'bp'), { src: 'colony' });
   }
 }
@@ -501,7 +511,7 @@ function availableActions(G, space) { return ACTION_SPACES[space].w.map(([w, q])
 // ---------- boucle de jeu ----------
 async function step(G) {
   await step0(G);
-  if (G.players) G.players.forEach((P, q) => checkFlips(G, q));
+  if (G.players) for (let q = 0; q < G.players.length; q++) await checkFlips(G, q);
 }
 async function step0(G) {
   const n = G.players.length;
@@ -532,7 +542,7 @@ async function step0(G) {
           if (r === 'back') { P.cols[cc.col].shift(); P.hand.splice(idx, 0, id); continue; }
           disc = r;
         }
-        discardCards(G, p, disc); P.startCard = id; break;
+        await discardCards(G, p, disc); P.startCard = id; break;
       }
     } else await drawCards(G, p, 5);
     const c = CARD[P.startCard];
@@ -541,7 +551,7 @@ async function step0(G) {
     for (let k = 0; k < 2; k++) { if (P.supply[c.group] > 0) { P.supply[c.group]--; G.ring.tokens[six].push({ p, g: c.group }); } }
     log(G, `${pname(G, p)} commence avec <i>${c.fr}</i>.`);
     await runEffects(G, p, c.play, { card: c.id });
-    checkFlips(G, p);
+    await checkFlips(G, p);
     G.step++;
     if (G.step >= n || (isSolo(G) && G.step >= 1)) { G.phase = 'leader'; G.step = 0; log(G, `— Manche 1 — Majorités : ${G.doubles[0].map(r => REGION_FR[r]).join(' & ')}.`); }
     return;
@@ -646,7 +656,7 @@ async function endRoundStep(G) {
     if (ends.length) {
       const canPay = P.rflora >= ends.length;
       const v = await ask(G, { p, title: `Espèces menacées : ${ends.length} carte(s) en danger. Payer ${ends.length} flore${R === 4 ? ` (et gagner ${2 * ends.length} PB)` : ''} ou défausser 1 carte en danger ?`, options: [...(canPay ? [{ v: 'pay', label: `Payer ${ends.length} flore` }] : []), { v: 'lose', label: 'Défausser 1 carte en danger' }] });
-      if (v === 'pay') { P.rflora -= ends.length; G.flora += ends.length; ST(G, p).floraEnd += ends.length; log(G, `${pname(G, p)} protège ses espèces menacées.`); if (R === 4) gainBP(G, p, 2 * ends.length, 'espèces menacées'); }
+      if (v === 'pay') { await payFlora(G, p, ends.length); ST(G, p).floraEnd += ends.length; log(G, `${pname(G, p)} protège ses espèces menacées.`); if (R === 4) gainBP(G, p, 2 * ends.length, 'espèces menacées'); }
       else {
         const targets = {}; for (const col of ['L', 'S']) P.cols[col].forEach((ref, i) => { if (typeof ref === 'number' && CARD[ref].end) targets[`col:${col}:${i}`] = [col, i]; });
         const [col, i] = await ask(G, { p, title: 'Choisissez l\'espèce qui s\'éteint', targets });
@@ -661,7 +671,7 @@ async function endRoundStep(G) {
     G.step++; return;
   }
   if (st === 'prepare') {
-    if (R === 4) { finalScoring(G); return; }
+    if (R === 4) { await finalScoring(G); return; }
     G.round++; G.turn = 0; G.markers = { stackPos: null, placed: [] };
     G.phase = 'leader'; G.step = 0;
     log(G, `— Manche ${G.round} — Majorités : ${G.round === 4 ? 'les 3 régions' : G.doubles[G.round - 1].map(r => REGION_FR[r]).join(' & ')}.`);
@@ -735,7 +745,7 @@ async function runEvents(G, regs, order) {
       const [sid, i] = v, t = G.map.tokens[sid][i], sp = M.spaces[sid], secs = fleeSecs(sp, t);
       const sec = secs.length === 1 ? secs[0] : await ask(G, { p, title: `Sauvetage : sur quelle banquise fuit votre ${GROUP_FR[t.g]} ?`, targets: Object.fromEntries(secs.map(s => ['ring:' + s, s])), options: secs.map(s => ({ v: s, label: `${G.ring.ice[s] != null ? 'Banquise ' + G.ring.ice[s] : 'Zone de fonte'} (${bonusText(ringBonus(G, s))})` })) });
       await UI.anim(G, { t: 'fly', p, g: t.g, from: `maptok:${sid}:${i}`, to: 'ring:' + sec });
-      G.map.tokens[sid].splice(i, 1); P.rflora--; G.flora++; G.ring.tokens[sec].push(t); ST(G, p).saved++;
+      await payFlora(G, p, 1); G.map.tokens[sid].splice(i, 1); G.ring.tokens[sec].push(t); ST(G, p).saved++;
       log(G, `${pname(G, p)} sauve un ${GROUP_FR[t.g]} vers le cercle arctique.`);
       await runEffects(G, p, bonusToEffects(ringBonus(G, sec)), { ringToken: { sec, tok: t } });
     }
@@ -755,7 +765,8 @@ async function runEvents(G, regs, order) {
     await UI.anim(G, { t: 'evtile', r: e.r, k: e.k });
   }
 }
-function finalScoring(G) {
+async function finalScoring(G) {
+  for (let p = 0; p < G.players.length; p++) await UI.anim(G, { t: 'finalpv', p });
   G.over = true; G.phase = 'over';
   log(G, '— Décompte final —');
   G.final = G.players.map((P, p) => {

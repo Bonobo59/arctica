@@ -352,6 +352,23 @@
   .majbox .btok b { font-size:12px; }
   .majbox .mcol { gap:1px; }
   .majbox.tl { left:0; top:0; } .majbox.tr { right:0; top:0; } .majbox.br { right:0; bottom:0; } .abox.bl { left:0; bottom:0; }
+  .rmask { background:rgba(63,191,90,.28); pointer-events:none; z-index:3; -webkit-mask-size:100% 100%; mask-size:100% 100%; -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat; }
+  .rmaskwrap { }
+  .rmask.maj { background:rgba(63,191,90,.32); animation:mfade .5s ease-out; }
+  .rmask.ev, .rmask.six { background:rgba(220,30,30,.32); animation:mfade .5s ease-out; }
+  .rmask.six { animation:mshake .42s 7; background:rgba(230,20,20,.42); }
+  .rmask.pick { background:rgba(255,180,0,.22); }
+  @keyframes mfade { from { opacity:0; } to { opacity:1; } }
+  @keyframes mshake { 0%,100% { translate:0 0; } 25% { translate:-8px 4px; } 50% { translate:7px -5px; } 75% { translate:-5px -3px; } }
+  .hull.pick { fill:transparent !important; stroke:transparent !important; }
+  .shm { position:absolute; z-index:4; pointer-events:none; background:rgba(255,190,0,.38); -webkit-mask-size:100% 100%; mask-size:100% 100%; animation:pulse 1.2s infinite; }
+  .mspace.shared.tgt, .mspace.shared.hl { box-shadow:none !important; background:transparent !important; border-color:transparent !important; }
+  .icetile.tgt { filter:drop-shadow(0 0 0 #2fae4e) drop-shadow(3px 0 0 #2fae4e) drop-shadow(-3px 0 0 #2fae4e) drop-shadow(0 3px 0 #2fae4e) drop-shadow(0 -3px 0 #2fae4e) drop-shadow(0 0 10px #3fbf5a); }
+  .ringzone.tgt.onice { background:transparent !important; box-shadow:none !important; }
+  .pvscore { position:relative; display:inline-flex; align-items:center; justify-content:center; width:38px; height:40px; background:url(img/pv.webp) center/contain no-repeat; }
+  .pvscore b { font:800 14px/1 sans-serif; color:#0e3f5a; text-shadow:0 0 2px #fff, 0 0 2px #fff; margin-top:2px; }
+  .linkpulse { position:fixed; z-index:170; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; background:#ffd54f; box-shadow:0 0 18px 8px #ffd54f; pointer-events:none; animation:lp .7s ease-out forwards; }
+  @keyframes lp { from { transform:scale(.3); opacity:1; } to { transform:scale(2.4); opacity:0; } }
 </style>
 </head>
 <body>
