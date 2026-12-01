@@ -213,7 +213,7 @@ function renderMaj() {
     // une colonne par place : le jeton du joueur sous le logo PV de sa place ; en cas d'égalité, la valeur affichée est la valeur partagée
     const cols = vals.map((v, k) => { const q = order[k]; return { v: q != null ? pts[q] : v, q, tie: q != null && pts[q] !== v }; });
     return `<div class="majbox ${MAJ_POS[r]} r-${r}" data-maj="${r}" title="${esc(`Majorité ${REGION_FR[r]} en fin de manche ${R}` + (order.length ? ' — ' + order.map(q => `${G.players[q].name} : ${cnt[q]} jeton(s) → ${pts[q]} PB`).join(', ') : ''))}">
-      <img class="mreg" src="img/maj_${r}.webp" alt="${REGION_FR[r]}">
+      <img class="mreg" src="img/reg_${r}.webp" alt="${REGION_FR[r]}">
       ${cols.map((c, k) => `<span class="mcol"><span class="pvb sm ${c.tie ? 'tie' : ''}" data-a="majpv:${r}:${k}"><b>${c.v}</b></span>${c.q != null ? blankToken(G.players[c.q].color, cnt[c.q], 26) : '<span class="mslot"></span>'}</span>`).join('')}</div>`;
   }).join('') + (isSolo(G) ? `<div class="abox bl" title="Carte Action de l'Automa">${G.acard != null ? `<img class="zoomable aface" data-a="aface" src="img/cards/AC${G.acard + 1}.webp" data-tip="${esc(acardTip(G.acard))}" alt="">` : '<span class="aface empty" data-a="aface"></span>'}</div>` : '');
 }
