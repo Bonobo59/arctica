@@ -221,7 +221,7 @@ async function runEffects0(G, p, effs, ctx) {
     switch (e.t) {
       case 'token': if (ctx.card) { if (addFauna(G, p, CARD[ctx.card].col, CARD[ctx.card].group)) log(G, `${pname(G, p)} ajoute un jeton ${GROUP_FR[CARD[ctx.card].group]} à sa roue.`); } break;
       case 'wheel': await clickWheels(G, p, e.n); break;
-      case 'flora': { let k = 0; for (let i = 0; i < e.n; i++) if (addFlora(G, p)) k++; log(G, `${pname(G, p)} place ${k} flore${k < e.n ? ` (sur ${e.n})` : ''}.`); break; }
+      case 'flora': { let k = 0; for (let i = 0; i < e.n; i++) { const w = P.wheels.L, j = w.findIndex((x, q) => q >= 1 && !x); if (j > 0 && G.flora > 0) await UI.anim(G, { t: 'flora', p, slot: `wslot:L:${j}` }); if (addFlora(G, p)) k++; } log(G, `${pname(G, p)} place ${k} flore${k < e.n ? ` (sur ${e.n})` : ''}.`); break; }
       case 'draw': await drawCards(G, p, e.n); break;
       case 'bp': gainBP(G, p, e.n); break;
       case 'mig': await doMigration(G, p, e.n); break;
@@ -413,6 +413,17 @@ function canDoAction(G, p, a) {
     default: return true;
   }
 }
+async function useSixth(G, p) {
+  const P = G.players[p];
+  const ok = await ask(G, { p, title: 'Sixième sens : utiliser votre jeton pour regarder le prochain événement d\'une région ?', options: [{ v: 1, label: 'Utiliser le Sixième sens', primary: true }, { v: 0, label: 'Annuler' }] });
+  if (!ok) return;
+  const regs = REGIONS.filter(r => G.evPiles[r].length);
+  const r = await ask(G, { p, title: 'Sixième sens : cliquez la région dont vous voulez connaître le prochain événement', targets: Object.fromEntries(regs.map(x => ['region:' + x, x])), options: regs.map(x => ({ v: x, label: REGION_FR[x] })), regions: regs });
+  const k = G.evPiles[r][0];
+  P.sixth = false; P.sixthSeen = { r, k };
+  log(G, `${pname(G, p)} utilise son jeton Sixième sens (${REGION_FR[r]}).`);
+  await UI.anim(G, { t: 'sixth', p, r, k });
+}
 async function colonize(G, p) {
   const P = G.players[p], M = buildMap(G);
   if (P.rflora < 1) { log(G, `${pname(G, p)} n'a pas de flore à défausser : colonisation impossible.`); return false; }
@@ -422,16 +433,15 @@ async function colonize(G, p) {
   if (!g) return false;
   P.rflora--; G.flora++;
   log(G, `${pname(G, p)} colonise avec ses ${GROUP_FR[g]}.`);
-  if (G.opts.sixth && P.sixth) {
-    const v = await ask(G, { p, title: 'Sixième sens : regarder secrètement le prochain événement d\'une région ?', options: [...REGIONS.filter(r => G.evPiles[r].length).map(r => ({ v: r, label: REGION_FR[r] })), { v: null, label: 'Non' }] });
-    if (v) { P.sixth = false; await ask(G, { p, title: `Prochain événement ${REGION_FR[v]} : sous-région ${G.evPiles[v][0]} – ${EVENTS[v][G.evPiles[v][0]].name}`, options: [{ v: 1, label: 'OK (secret)' }] }); log(G, `${pname(G, p)} utilise son jeton Sixième sens.`); }
-  }
   let placed = 0;
   while (P.release[g] > 0) {
     const targets = {};
     for (const sp of Object.values(M.spaces)) if (sp.g.includes(g) && spaceFree(G, sp) && canAffordCost(G, p, sp.cost)) targets['space:' + sp.id] = sp.id;
     if (!Object.keys(targets).length) { log(G, 'Plus aucun espace disponible.'); break; }
-    const sid = await ask(G, { p, title: `Placez un ${GROUP_FR[g]} (${P.release[g]} restant${P.release[g] > 1 ? 's' : ''})`, targets, options: [{ v: null, label: 'Terminer la colonisation' }] });
+    const canSix = G.opts.sixth && P.sixth && REGIONS.some(r => G.evPiles[r].length);
+    if (canSix) targets['sixth:' + p] = '__sixth';
+    const sid = await ask(G, { p, title: `Placez un ${GROUP_FR[g]} (${P.release[g]} restant${P.release[g] > 1 ? 's' : ''})${canSix ? ' — ou cliquez votre jeton Sixième sens' : ''}`, targets, options: [{ v: null, label: 'Terminer la colonisation' }] });
+    if (sid === '__sixth') { await useSixth(G, p); continue; }
     if (!sid) break;
     await placeToken(G, p, g, sid);
     if (++placed >= 4) (P.flags = P.flags || {}).colo4 = true; // Génération asymétrique n°10

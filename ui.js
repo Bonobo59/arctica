@@ -39,10 +39,12 @@ const UI = {
 };
 function answer(v) { if (!pending) return; if (pending.net) return netAnswer(v); const r = pending.resolve; pending = null; AI.record(v); r(v); }
 const AI_DELAY = 550;
+let SIXHL = null; // sous-région révélée par le Sixième sens
 let RP = null; // plateau joueur en cours de rendu (les cibles ne s'affichent que sur celui du joueur qui choisit)
 function tgt(key) { if (!pending || pending.ai || pending.wait || !key) return null; if (RP != null && pending.spec.p != null && RP !== pending.spec.p) return null; const T = pending.spec.targets || {}; return key in T ? { v: T[key] } : null; }
 
 // ---------- cartes ----------
+const hdSrc = s => s.replace(/img\/cards\/(?!hd\/)/, 'img/cards/hd/');
 function cardSrc(ref, P) {
   if (typeof ref === 'number') return `img/cards/${ref}.webp`;
   if (ref[0] === 'A') return `img/cards/${ref}-front.webp`;
@@ -65,7 +67,7 @@ function cardTip(ref, P) {
 }
 function cardHTML(ref, w, P, key, extra = '') {
   const t = tgt(key), sel = t && multiSel.includes(t.v);
-  return `<img class="card zoomable ${t ? 'tgt' : ''} ${sel ? 'sel' : ''} ${extra}" ${key ? `data-k="${key}"` : ''} src="${cardSrc(ref, P)}" width="${w}" height="${Math.round(w * 477 / 303)}" data-tip="${esc(cardTip(ref, P))}" alt="${esc(cardLabel(ref))}">`;
+  return `<img class="card zoomable ${t ? 'tgt' : ''} ${sel ? 'sel' : ''} ${extra}" ${key ? `data-k="${key}"` : ''} src="${cardSrc(ref, P)}" srcset="${cardSrc(ref, P)} 303w, ${hdSrc(cardSrc(ref, P))} 606w" sizes="${w}px" width="${w}" height="${Math.round(w * 477 / 303)}" data-tip="${esc(cardTip(ref, P))}" alt="${esc(cardLabel(ref))}">`;
 }
 
 // ---------- jetons ----------
@@ -91,6 +93,7 @@ function hullPath(pts, pad) {
   const E = H.map(([x, y]) => { const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1; return [x + dx / d * pad, y + dy / d * pad]; });
   return 'M' + E.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z';
 }
+function renderBoard2() { renderBoard(); }
 function renderBoard() {
   const M = buildMap(G);
   let h = '';
@@ -103,7 +106,9 @@ function renderBoard() {
   { const sps = Object.values(M.spaces), hulls = [];
     if (G.majShow) hulls.push(['maj', sps.filter(s => s.region === G.majShow)]);
     for (const [r, k] of G.evShow || []) hulls.push(['ev', sps.filter(s => s.region === r && s.sub === k)]);
-    if (hulls.length) h += `<svg class="hulls" viewBox="0 0 ${BW} ${BW}">${hulls.map(([c, l]) => l.length ? `<path class="hull ${c}" d="${hullPath(l.map(s => [BC + s.bx, BC + s.by]), 58)}"/>` : '').join('')}</svg>`; }
+    if (SIXHL) hulls.push(['six', sps.filter(s => s.region === SIXHL[0] && s.sub === SIXHL[1])]);
+    if (pending && pending.spec.regions && !pending.ai && !pending.wait) for (const r of pending.spec.regions) hulls.push(['pick', sps.filter(s => s.region === r), 'region:' + r]);
+    if (hulls.length) h += `<svg class="hulls ${hulls.some(x => x[0] === 'pick') ? 'top' : ''}" viewBox="0 0 ${BW} ${BW}">${hulls.map(([c, l, k]) => l.length ? `<path class="hull ${c} ${k ? 'tgt' : ''}" ${k ? `data-k="${k}"` : ''} d="${hullPath(l.map(s => [BC + s.bx, BC + s.by]), c === 'pick' ? 40 : 58)}"/>` : '').join('')}</svg>`; }
   // tuiles banquise (illustrations des tuiles) + zones cliquables
   const iceW = 336, iceH = 109, cell = [467, 152];
   for (let s = 0; s < 6; s++) {
@@ -236,18 +241,27 @@ function columnHTML(P, col) {
 function renderPlayer(p) {
   RP = p;
   const P = G.players[p], s = PB_SCALE;
-  let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => `<span class="rtok2 ${P.supply[g] ? '' : 'empty'}" data-a="supply:${g}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>`).join('')}<span class="rtok2 flora" title="Flore générale (commune)">${tokenImg(P.color, 'flora', 30)}<b>${G.flora}</b></span><span class="rlabel score">${P.bp} PB</span></div>`;
+  let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => P.supply[g] ? `<span class="rtok2" data-a="supply:${g}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>` : `<span class="rtok2 empty" data-a="supply:${g}" title="Plus aucun ${GROUP_FR[g]} en réserve : effondrement en fin de manche 2 et 3">${tokenImg(P.color, g, 30)}<i class="rx">✕</i><img class="rcol" src="img/ic_collapse.webp" alt=""></span>`).join('')}<span class="rlabel score">${P.bp} PB</span></div>`;
   h += `<div class="pmain">${columnHTML(P, 'L')}<div class="pboard"><div class="plateau" style="width:${973 * s}px;height:${725 * s}px">`;
   h += ['A', 'L', 'S', 'T'].map(k => gearHTML(P, k)).join('');
   h += `<div class="release">`;
   for (const g of GROUPS) { const k = 'release:' + g, tt = tgt(k); h += `<span class="rel ${tt ? 'tgt' : ''} ${P.release[g] ? '' : 'zero'}" data-k="${k}" data-a="${k}" title="${GROUP_FR[g]} dans la zone de libération">${tokenImg(P.color, g, 34)}<b>${P.release[g]}</b></span>`; }
-  h += `</div><div class="relflora ${P.rflora ? '' : 'zero'}" data-a="relflora" title="Flore dans la zone de libération">${tokenImg(P.color, 'flora', 40)}<b>${P.rflora}</b></div></div>`;
+  h += `</div><div class="relflora ${P.rflora ? '' : 'zero'}" data-a="relflora" title="Flore dans la zone de libération">${tokenImg(P.color, 'flora', 40)}<b>${P.rflora}</b></div>`;
+  if (G.opts.sixth) { const k = 'sixth:' + p, tt = tgt(k), seen = P.sixthSeen && canSeeHand(p) && G.evPiles[P.sixthSeen.r][0] === P.sixthSeen.k; h += `<img class="sixtok ${P.sixth ? '' : 'used'} ${tt ? 'tgt' : ''}" src="img/sixth.webp" data-k="${k}" ${seen ? `data-six="${P.sixthSeen.r}:${P.sixthSeen.k}"` : ''} title="${P.sixth ? 'Jeton Sixième sens : cliquez-le pendant une colonisation pour voir le prochain événement d’une région' : seen ? 'Sixième sens utilisé : survolez pour revoir la sous-région qui sera touchée' : 'Sixième sens utilisé'}" alt="Sixième sens">`; }
+  h += `</div>`;
   h += `<div class="badges">${GROUPS.map(g => `<span title="Badges ${GROUP_FR[g]}" class="${badgeCount(G, p, g) ? '' : 'none'}"><img src="img/badge_${g}.webp" alt="${GROUP_SHORT[g]}"><b>${badgeCount(G, p, g)}</b></span>`).join('')}<span title="Cartes en danger" class="${badgeCount(G, p, 'end') ? '' : 'none'}"><img src="img/badge_end.webp" alt="En danger"><b>${badgeCount(G, p, 'end')}</b></span></div></div>${columnHTML(P, 'S')}</div>`;
   const showHand = canSeeHand(p);
   const payBtn = pending && !pending.ai && !pending.wait && pending.spec.multi && pending.spec.p === p ? (multiSel.length === pending.spec.multi ? `<button class="paybtn" data-multi="1">Valider le paiement</button>` : `<span class="payhint">Sélectionnez ${pending.spec.multi} carte${pending.spec.multi > 1 ? 's' : ''} (${multiSel.length}/${pending.spec.multi})</span>`) : '';
   h += `<div class="hand"><div class="coltitle">Main (${P.hand.length}/10) ${payBtn}</div>`;
-  h += showHand ? P.hand.map(id => { const c = cardHTML(id, 92, P, 'hand:' + id); return G.phase !== 'setup' && !G.over && !(prereqOk(G, p, CARD[id]) && P.hand.length - 1 >= CARD[id].cost) ? `<span class="hwrap" title="Carte injouable pour l’instant">${c}<i class="nox">✕</i></span>` : c; }).join('') : `<div class="hidden">${P.ai ? 'Main de l\u2019IA cachée' : 'Main de ' + esc(P.name) + ' cachée'}</div>`;
+  h += showHand ? P.hand.map(id => { const c = cardHTML(id, 92, P, 'hand:' + id); return G.phase !== 'setup' && !G.over && !(prereqOk(G, p, CARD[id]) && P.hand.length - 1 >= CARD[id].cost) ? `<span class="hwrap">${c}<i class="nox" title="${esc(whyNot(p, id))}">✕</i></span>` : c; }).join('') : `<div class="hidden">${P.ai ? 'Main de l\u2019IA cachée' : 'Main de ' + esc(P.name) + ' cachée'}</div>`;
   return h + `</div>`;
+}
+function whyNot(p, id) {
+  const c = CARD[id], P = G.players[p], out = [];
+  const miss = c.pre.filter(q => badgeCount(G, p, q.badge) < q.n);
+  if (miss.length) out.push('Prérequis manquant : ' + miss.map(q => `${q.n} badge${q.n > 1 ? 's' : ''} ${GROUP_FR[q.badge]} (vous en avez ${badgeCount(G, p, q.badge)})`).join(' et '));
+  if (P.hand.length - 1 < c.cost) out.push(`Coût ${c.cost} : il faut ${c.cost} autre${c.cost > 1 ? 's' : ''} carte${c.cost > 1 ? 's' : ''} en main pour payer (vous en avez ${P.hand.length - 1})`);
+  return out.join('\n') || 'Injouable pour l’instant';
 }
 function canSeeHand(p) { const P = G.players[p]; return G.over || (NETG ? p === NETG.mySeat : !P.ai); }
 function mySeat() { return NETG ? Math.max(0, NETG.mySeat) : Math.max(0, G.players.findIndex(P => !P.ai)); }
@@ -256,7 +270,7 @@ function statBox(p) {
   const P = G.players[p], rel = GROUPS.filter(g => P.release[g] > 0);
   return `<button class="pstat ${pending && pending.spec.p === p ? 'act' : ''}" data-view="${p}" style="--pc:${PLAYER_COLORS[P.color].css}">
     <span class="psn">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''}</span><span class="psb">${P.bp} PB</span>
-    <span class="psrow"><span class="psrel" title="Zone de libération">${rel.map(g => `<i title="${GROUP_FR[g]}">${tokenImg(P.color, g, 24)}<b>${P.release[g]}</b></i>`).join('')}${P.rflora ? `<i title="Flore">${tokenImg(P.color, 'flora', 24)}<b>${P.rflora}</b></i>` : ''}${!rel.length && !P.rflora ? '<em>libération vide</em>' : ''}</span>
+    <span class="psrow"><span class="psrel" title="Zone de libération">${rel.map(g => `<i title="${GROUP_FR[g]}">${tokenImg(P.color, g, 24)}<b>${P.release[g]}</b></i>`).join('')}${P.rflora ? `<i title="Flore">${tokenImg(P.color, 'flora', 24)}<b>${P.rflora}</b></i>` : ''}</span>
     <i class="psi" data-a="phand:${p}" title="Cartes en main"><img src="img/ic_hand.webp" alt=""><b>${P.hand.length}</b></i><i class="psi" title="Animaux en danger dans les colonnes"><img src="img/badge_end.webp" alt=""><b>${badgeCount(G, p, 'end')}</b></i></span></button>`;
 }
 function renderPlayers() {
@@ -285,7 +299,7 @@ function renderPrompt() {
   if (pending.ai) { el.innerHTML = `<div class="qrow"><span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span><span class="aibadge">IA ${P.ai}</span><span class="q muted">réfléchit… <i>${s.title}</i></span>${head}</div>`; return; }
   if (pending.wait) { el.innerHTML = `<div class="qrow"><span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span><span class="aibadge wait">en ligne</span><span class="q muted">doit jouer… <i>${s.title}</i></span>${head}</div>`; return; }
   let h = `<div class="qrow"><span class="who" style="--pc:${P ? PLAYER_COLORS[P.color].css : '#555'}">${P ? esc(P.name) : ''}</span>${(s.icons || []).map(a => `<img class="qicon" src="img/act_${a}.webp" alt="">`).join('')}<span class="q">${s.title}</span>${head}</div>`;
-  if (s.cards) h += `<div class="qcards">${s.cards.map(r => `<img class="card zoomable tgt" data-k="asym:${r.slice(1)}" src="${cardSrc(r)}" data-tip="${esc(cardTip(r))}" alt="">`).join('')}</div>`;
+  if (s.cards) h += `<div class="qcards">${s.cards.map(r => `<img class="card zoomable tgt" data-k="asym:${r.slice(1)}" src="${hdSrc(cardSrc(r))}" data-tip="${esc(cardTip(r))}" alt="">`).join('')}</div>`;
   if (s.targets && Object.keys(s.targets).length && !s.rot) h += `<div class="hint">${s.multi ? `Sélectionnez ${s.multi} carte(s) (${multiSel.length}/${s.multi})` : 'Cliquez un élément surligné'}</div>`;
   h += `<div class="opts ${s.boxes ? 'boxes' : ''}">`;
   (s.options || []).forEach((o, i) => { h += `<button class="opt ${s.boxes ? 'box' : ''} ${o.primary ? 'primary' : ''} ${o.icons ? 'wicon' : ''} ${o.disabled ? 'dis' : ''}" ${o.disabled ? 'disabled title="Action impossible"' : `data-opt="${i}"`}>${o.icons ? `<span class="icos">${o.icons.map(a => `<img src="img/act_${a}.webp" alt="">`).join('')}</span>` : ''}<span>${esc(o.label)}</span></button>`; });
@@ -315,7 +329,11 @@ async function playAnim(ev) {
   const root = ev.p != null ? document.querySelector(`.pb[data-p="${ev.p}"]`) : null;
   const q = sel => (root && root.querySelector(sel)) || document.querySelector(sel);
   const anchor = key => (root && (root.querySelector(`[data-a="${key}"]`) || root.querySelector(`[data-k="${key}"]`))) || document.querySelector(`[data-a="${key}"]`) || document.querySelector(`[data-k="${key}"]`);
-  if (root && ['wheel', 'card', 'cardback', 'draw'].includes(ev.t)) { const r = root.getBoundingClientRect(); if (r.top > innerHeight - 120 || r.bottom < 120) { root.scrollIntoView({ block: 'nearest' }); await sleep(80); } }
+  if (root && ['wheel', 'card', 'cardback', 'draw', 'flora'].includes(ev.t)) {
+    const r = root.getBoundingClientRect();
+    if (r.top > innerHeight - 160 || r.bottom < 160) { root.scrollIntoView({ block: ev.p === mySeat() ? 'nearest' : 'start' }); await sleep(120); }
+    if (ev.p !== mySeat()) { clearTimeout(playAnim.back); playAnim.back = setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 700); }
+  }
   const P = G.players[ev.p];
   if (ev.t === 'wheel') {
     const outs = [];
@@ -352,6 +370,19 @@ async function playAnim(ev) {
     await an.finished; f.remove(); return;
   }
   if (ev.t === 'evshow') { await sleep(1100); return; }
+  if (ev.t === 'flora') {
+    const slot = q(`[data-a="${ev.slot}"]`); if (!slot) return;
+    const c = center(slot), sz = Math.max(26, c[2]);
+    await flyToken(tokenImg(P.color, 'flora', sz), [innerWidth + 40, Math.max(80, c[1] - 160)], c, 650);
+    return;
+  }
+  if (ev.t === 'sixth') {
+    if (!canSeeHand(ev.p)) { await sleep(400); return; }
+    SIXHL = [ev.r, ev.k]; render();
+    const path = document.querySelector('.hull.six');
+    if (path) path.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(-9px,4px)' }, { transform: 'translate(8px,-5px)' }, { transform: 'translate(-6px,-3px)' }, { transform: 'translate(5px,5px)' }, { transform: 'translate(0,0)' }], { duration: 420, iterations: 7 });
+    await sleep(3000); SIXHL = null; render(); return;
+  }
   if (ev.t === 'majority') {
     await sleep(500);
     const M = buildMap(G), order = [...G.players.keys()].filter(q => ev.cnt[q]).sort((a, b) => ev.cnt[b] - ev.cnt[a] || a - b);
@@ -429,7 +460,7 @@ async function playAnim(ev) {
     const stack = card.closest('.stackcol'), top = stack ? stack.getBoundingClientRect() : r0;
     const W = Math.round(w0 + (230 - w0) / 2), H = W * 477 / 303, cx = r0.left + r0.width / 2, cy = r0.top + Math.min(r0.height, h0) / 2;
     const f = document.createElement('div'); f.className = 'flyback ' + ev.kind;
-    f.innerHTML = `<img src="${img.getAttribute('src')}"><span class="hl"></span>`;
+    f.innerHTML = `<img src="${hdSrc(img.getAttribute('src'))}"><span class="hl"></span>`;
     document.body.appendChild(f);
     const startTop = card.classList.contains('banner') ? r0.top : r0.top;
     card.style.visibility = 'hidden';
@@ -464,7 +495,7 @@ document.addEventListener('mouseover', e => {
   clearTimeout(zoomT);
   zoomT = setTimeout(() => {
     const z = $('#zoom'), r = el.getBoundingClientRect(), W = 300, H = 472;
-    const src = el.getAttribute('src'), gm = src.match(/(G[LS]|A\d+)-(front|back)\.webp$/);
+    const src = /img\/cards\//.test(el.getAttribute('src')) && !/cards\/back\.webp$/.test(el.getAttribute('src')) ? hdSrc(el.getAttribute('src')) : el.getAttribute('src'), gm = src.match(/(G[LS]|A\d+)-(front|back)\.webp$/);
     const other = gm ? `<div class="zother"><span>${gm[2] === 'front' ? 'Face retournée' : 'Face de départ'}</span><div style="background-image:url(${src.replace(/-(front|back)\.webp$/, gm[2] === 'front' ? '-back.webp' : '-front.webp')})"></div></div>` : '';
     z.innerHTML = `<img src="${src}" width="${W}" height="${H}">${other}<pre>${el.dataset.tip || ''}</pre>`;
     let x = r.right + 12; if (x + W > innerWidth - 8) x = r.left - W - 12; if (x < 8) x = 8;
@@ -472,6 +503,8 @@ document.addEventListener('mouseover', e => {
     z.style.left = x + 'px'; z.style.top = Math.max(8, y) + 'px'; z.classList.add('on');
   }, 750);
 });
+document.addEventListener('mouseover', e => { const t = e.target.closest && e.target.closest('[data-six]'); if (t && G) { SIXHL = t.dataset.six.split(':').map((x, i) => i ? +x : x); renderBoard2(); } });
+document.addEventListener('mouseout', e => { const t = e.target.closest && e.target.closest('[data-six]'); if (t && G && SIXHL) { SIXHL = null; renderBoard2(); } });
 document.addEventListener('mouseout', e => { if (e.target.closest && e.target.closest('.zoomable')) { clearTimeout(zoomT); $('#zoom').classList.remove('on'); } });
 document.addEventListener('mousedown', () => { clearTimeout(zoomT); const z = $('#zoom'); if (z) z.classList.remove('on'); });
 

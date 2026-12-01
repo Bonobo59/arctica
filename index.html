@@ -92,7 +92,17 @@
   .rlabel.score { background:var(--deep); color:#fff; padding:3px 10px; border-radius:12px; }
   .rtok2 { position:relative; display:inline-flex; line-height:0; }
   .rtok2 b { position:absolute; right:-7px; bottom:-5px; background:#fff; border-radius:9px; padding:0 5px; font-size:11px; line-height:16px; box-shadow:0 1px 2px #0006; }
-  .rtok2.empty { opacity:.3; }
+  .rtok2.empty .tok { opacity:.35; }
+  .rtok2 .rx { position:absolute; left:50%; top:50%; transform:translate(-50%,-55%); color:#d01818; font:900 26px/1 sans-serif; text-shadow:0 0 3px #fff, 0 0 2px #fff; pointer-events:none; }
+  .rtok2 .rcol { position:absolute; right:-9px; bottom:-7px; width:18px; height:18px; }
+  .sixtok { position:absolute; left:30%; top:43%; width:9%; transform:translate(-50%,-50%); border-radius:50%; box-shadow:0 2px 5px #0007; z-index:4; }
+  .sixtok.used { filter:grayscale(1) brightness(.75); opacity:.75; }
+  .sixtok.tgt { box-shadow:0 0 0 3px var(--hot), 0 0 12px 4px #ffb300; cursor:pointer; animation:pulse 1.2s infinite; }
+  .hull.six { fill:rgba(220,40,40,.2); stroke:#ff2020; stroke-width:12; }
+  .hull.pick { fill:rgba(255,180,0,.12); stroke:var(--hot); stroke-width:8; pointer-events:all; cursor:pointer; }
+  .hull.pick:hover { fill:rgba(255,180,0,.3); }
+  .hulls { pointer-events:none; }
+  .hulls.top { z-index:30; }
   .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:center; margin-top:4px; font-size:11px; }
   .badges span { display:inline-flex; align-items:center; gap:3px; background:#eef4f8; border-radius:14px; padding:2px 8px 2px 3px; font-size:13px; }
   .badges span img { width:22px; height:22px; } .badges span.none { opacity:.45; }
@@ -205,7 +215,8 @@
   .card.tgt { box-shadow:0 0 0 2px var(--hot), 0 0 6px 1px #ffb300; }
   .hwrap { position:relative; display:inline-block; }
   .hwrap .nox { position:absolute; left:50%; top:-7px; transform:translateX(-50%); width:20px; height:20px; border-radius:50%; background:#c62828; color:#fff; font:700 13px/20px sans-serif; text-align:center; box-shadow:0 1px 4px #0006; pointer-events:none; }
-  .card.sel { transform:translateY(-10px); box-shadow:0 0 0 4px #1f8a8a; }
+  .card.sel { transform:translateY(-8px); box-shadow:0 0 0 3px #1f8a8a; }
+  .hand .coltitle { position:relative; z-index:5; margin-bottom:12px; display:flex; align-items:center; min-height:30px; }
   .banner { height:28px; overflow:hidden; border-radius:7px 7px 0 0; margin:0 2px -2px; box-shadow:0 -1px 3px #0004; }
   .banner img { display:block; }
   .banner.tgt { box-shadow:0 0 0 3px var(--hot); cursor:pointer; }
