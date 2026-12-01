@@ -303,7 +303,7 @@ function renderPlayers() {
 // ---------- invite ----------
 function renderPrompt() {
   const el = $('#prompt');
-  const head = `<div class="status"><span class="sfull">Manche ${Math.min(G.round, 4)} · Tour ${Math.min(G.turn + 1, 5)}/5 · Meneur : ${esc(G.players[G.leader].name)}</span><span class="sshort">Manche ${Math.min(G.round, 4)} · Tour ${Math.min(G.turn + 1, 5)}/5</span></div>`;
+  const head = `<div class="status"><span class="sfull">Manche ${Math.min(G.round, 4)} · Tour ${Math.min(G.turn + 1, 5)}/5 · Meneur : ${esc(G.players[G.leader].name)}</span><span class="sshort" title="Manche · Tour">M${Math.min(G.round, 4)} · T${Math.min(G.turn + 1, 5)}/5</span></div>`;
   el.classList.toggle('tall', !!(G.over || (pending && pending.spec && pending.spec.cards)));
   if (G.over) {
     const rows = [...G.final].sort((a, b) => b.total - a.total || b.nCards - a.nCards).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(G.players[r.p].name)}</td><td>${r.base}</td><td>${r.rel}</td><td>${r.wheels}</td><td>${r.cards}</td><td><b>${r.total}</b></td></tr>`).join('');

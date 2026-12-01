@@ -385,7 +385,7 @@
   body.mob .pstat .psrel { order:10; flex:1 0 100%; min-height:16px; gap:1px 3px; flex-wrap:wrap; overflow:hidden; }
   body.mob .pstat .psi { margin-left:0 !important; }
   body.mob .pstat .psrel .tok { zoom:.6; }
-  body.mob .pstat { height:38px; align-content:center; }
+  body.mob .pstat { height:34px; align-content:center; line-height:1.15; }
   body.mob .pstat .psrel { height:16px; min-height:0 !important; flex-wrap:nowrap !important; }
   body.mob .pstat .psrel i b, body.mob .pstat .psi b { font-size:10px; }
   body.mob .pstat .psi img { width:14px; height:14px; }
@@ -423,15 +423,16 @@
   body.mob dialog { max-width:96vw; padding:12px; }
   .sshort { display:none; }
   /* mobile : bandeau flottant de hauteur fixe */
-  body.mob #prompt:not(.tall) { height:116px; overflow:hidden; display:flex; flex-direction:column; }
+  body.mob #prompt:not(.tall) { position:relative; height:80px; padding:5px 8px 5px; overflow:hidden; display:flex; flex-direction:column; }
   body.mob #prompt:not(.tall) .qrow { flex-wrap:wrap; align-items:center; gap:2px 6px; min-height:0; }
-  body.mob #prompt:not(.tall) .status { order:5; margin-left:auto; }
-  body.mob #prompt:not(.tall) .q { order:10; flex:1 0 100%; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; height:2.5em; line-height:1.25; }
+  body.mob #prompt:not(.tall) .status { position:absolute; right:8px; top:6px; font-size:10px; opacity:.85; }
+  body.mob #prompt:not(.tall) .who, body.mob #prompt:not(.tall) .qicon, body.mob #prompt:not(.tall) .aibadge { display:none !important; }
+  body.mob #prompt:not(.tall) .q { order:10; flex:1 0 100%; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; height:2.4em; line-height:1.2; font-size:12.5px; padding-right:54px; }
   body.mob #prompt:not(.tall) .who, body.mob #prompt:not(.tall) .aibadge { height:20px; display:inline-flex; align-items:center; }
   body.mob #prompt:not(.tall) .qicon { height:20px; }
-  body.mob #prompt:not(.tall) .opts { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; margin-top:auto; padding-bottom:2px; height:40px; align-items:stretch; justify-content:flex-start; scrollbar-width:none; }
+  body.mob #prompt:not(.tall) .opts { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; margin-top:auto; padding-bottom:2px; height:34px; align-items:stretch; justify-content:flex-start; scrollbar-width:none; }
   body.mob #prompt:not(.tall) .opts::-webkit-scrollbar { display:none; }
-  body.mob #prompt:not(.tall) .opt { flex:0 0 auto !important; min-height:0; height:36px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; flex-direction:row !important; }
+  body.mob #prompt:not(.tall) .opt { flex:0 0 auto !important; min-height:0; height:30px; padding:3px 9px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; flex-direction:row !important; }
   body.mob #prompt:not(.tall) .opt.box .icos img { height:20px; }
   body.mob .sfull { display:none; } body.mob .sshort { display:inline; }
 </style>
