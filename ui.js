@@ -42,8 +42,19 @@ const AI_DELAY = 550;
 function tgt(key) { if (!pending || pending.ai || pending.wait || !key) return null; const T = pending.spec.targets || {}; return key in T ? { v: T[key] } : null; }
 
 // ---------- cartes ----------
-function cardSrc(ref, P) { return typeof ref === 'number' ? `img/cards/${ref}.webp` : `img/cards/${ref}-${P && P.gen[ref[1]] ? 'back' : 'front'}.webp`; }
+function cardSrc(ref, P) {
+  if (typeof ref === 'number') return `img/cards/${ref}.webp`;
+  if (ref[0] === 'A') return `img/cards/${ref}-front.webp`;
+  const id = P && P.genId && P.genId[ref[1]];
+  return `img/cards/${id ? 'A' + id : ref}-${P && P.gen[ref[1]] ? 'back' : 'front'}.webp`;
+}
+function asymTip(id, flipped) {
+  const a = ASYM[id], f = flipped ? a.back : a.front;
+  return `Génération ${a.col === 'L' ? 'longue' : 'courte'} asymétrique n°${id} (${flipped ? 'améliorée' : 'face de départ'})\nHabileté : ${f.ability.map(effText).join(', ')}\nReproduction : ${f.rep.map(effText).join(', ')}${flipped ? '' : `\nFace améliorée : ${a.back.ability.map(effText).join(', ')} / repro. ${a.back.rep.map(effText).join(', ')}\nSe retourne en : ${asymCondText(a.cond)}.`}`;
+}
 function cardTip(ref, P) {
+  if (typeof ref !== 'number' && ref[0] === 'A') return asymTip(+ref.slice(1), false);
+  if (typeof ref !== 'number' && P && P.genId && P.genId[ref[1]]) return asymTip(P.genId[ref[1]], P.gen[ref[1]]);
   if (typeof ref !== 'number') {
     const col = ref[1], g = GEN[col][P && P.gen[col] ? 'back' : 'front'];
     return `${col === 'L' ? 'Génération longue' : 'Génération courte'} (${P && P.gen[col] ? 'améliorée' : 'face de départ'})\nHabileté : ${g.ability.map(effText).join(', ')}\nReproduction : ${g.rep.map(effText).join(', ')}\nSe retourne à ${GEN[col].flipAt} cartes dans la colonne.`;
@@ -197,7 +208,7 @@ function gearHTML(P, key) {
 }
 function columnHTML(P, col) {
   const cards = P.cols[col], w = 108;
-  let h = `<div class="column"><div class="coltitle">${col === 'L' ? 'Génération longue' : 'Génération courte'} <small>${cards.length}${P.gen[col] ? '' : '/' + GEN[col].flipAt}</small></div><div class="stackcol">`;
+  let h = `<div class="column"><div class="coltitle">${col === 'L' ? 'Génération longue' : 'Génération courte'} <small>${cards.length}${P.gen[col] ? '' : P.genId && P.genId[col] ? ' · ⚙' : '/' + GEN[col].flipAt}</small></div><div class="stackcol">`;
   for (let i = cards.length - 1; i >= 1; i--) {
     const k = `col:${col}:${i}`;
     h += `<div class="banner ${tgt(k) ? 'tgt' : ''}" data-k="${k}"><img class="zoomable" src="${cardSrc(cards[i], P)}" width="${w}" data-tip="${esc(cardTip(cards[i], P))}"></div>`;
@@ -238,6 +249,7 @@ function renderPrompt() {
   if (pending.ai) { el.innerHTML = `<div class="qrow"><span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span><span class="aibadge">IA ${P.ai}</span><span class="q muted">réfléchit… <i>${s.title}</i></span>${head}</div>`; return; }
   if (pending.wait) { el.innerHTML = `<div class="qrow"><span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span><span class="aibadge wait">en ligne</span><span class="q muted">doit jouer… <i>${s.title}</i></span>${head}</div>`; return; }
   let h = `<div class="qrow"><span class="who" style="--pc:${P ? PLAYER_COLORS[P.color].css : '#555'}">${P ? esc(P.name) : ''}</span>${(s.icons || []).map(a => `<img class="qicon" src="img/act_${a}.webp" alt="">`).join('')}<span class="q">${s.title}</span>${head}</div>`;
+  if (s.cards) h += `<div class="qcards">${s.cards.map(r => `<img class="card zoomable tgt" data-k="asym:${r.slice(1)}" src="${cardSrc(r)}" data-tip="${esc(cardTip(r))}" alt="">`).join('')}</div>`;
   if (s.targets && Object.keys(s.targets).length && !s.rot) h += `<div class="hint">${s.multi ? `Sélectionnez ${s.multi} carte(s) (${multiSel.length}/${s.multi})` : 'Cliquez un élément surligné'}</div>`;
   h += `<div class="opts ${s.boxes ? 'boxes' : ''}">`;
   if (s.multi && multiSel.length === s.multi) h += `<button class="opt primary" data-multi="1">Valider le paiement</button>`;
@@ -428,7 +440,7 @@ function readMap(px) {
 function renderHome() {
   const sv = (G && !G.over && !NETG) ? { G } : savedGame();
   let pr = {}; try { pr = JSON.parse(localStorage.getItem('ar_prefs') || '{}'); } catch (e) { }
-  const nAI = pr.n || 1, lvl = pr.lvl || 'normale', ext = { symb: pr.symb ?? true, adv: !!pr.adv, six: !!pr.six };
+  const nAI = pr.n || 1, lvl = pr.lvl || 'normale', ext = { symb: pr.symb ?? true, adv: !!pr.adv, six: !!pr.six, asym: !!pr.asym };
   const chip = (id, on, t, sub) => `<label class="xchip"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${t}</b><small>${sub}</small></span></label>`;
   $('#home').innerHTML = `<div class="mhero"><img class="logo" src="img/logo.webp" alt="ARCTICA"><p class="tagline">Mod de test · jeu de base + booster Symbiotic</p></div>
   <div class="hgrid">
@@ -450,21 +462,24 @@ function renderHome() {
       <label class="mf">Ton nom<input id="meName" maxlength="18" value="${esc(localStorage.getItem('ar_name') || 'Joueur')}"></label>
       ${mapPicker('m', pr.map, pr.sides)}
       <div class="mf">Extensions et variantes</div>
-      <div class="xchips">${chip('optSymb', ext.symb, 'Booster Symbiotic', '15 cartes Faune')}${chip('optAdv', ext.adv, 'Mise en place avancée', 'choisir sa 1re carte')}${chip('optSix', ext.six, 'Sixième sens', 'variante')}</div>
+      <div class="xchips">${chip('optSymb', ext.symb, 'Booster Symbiotic', '15 cartes Faune')}${chip('optAdv', ext.adv, 'Mise en place avancée', 'choisir sa 1re carte')}${chip('optAsym', ext.asym, 'Générations asymétriques', 'avec la mise en place avancée')}${chip('optSix', ext.six, 'Sixième sens', 'variante')}</div>
       <button class="big go" id="goStart">Lancer la partie</button>
     </div>
   </div>`;
   $('#goStart').onclick = () => {
     const n = +$('#mN').value, lv = $('#mLvl').value, name = $('#meName').value.trim().slice(0, 18) || 'Joueur';
     const mp = readMap('m');
-    const o = { n, lvl: lv, symb: $('#optSymb').checked, adv: $('#optAdv').checked, six: $('#optSix').checked, map: mp.mode, sides: mp.pick };
+    const o = { n, lvl: lv, symb: $('#optSymb').checked, adv: $('#optAdv').checked, six: $('#optSix').checked, asym: $('#optAsym').checked, map: mp.mode, sides: mp.pick };
+    if (o.asym) o.adv = true;
     try { localStorage.setItem('ar_name', name); localStorage.setItem('ar_prefs', JSON.stringify(o)); } catch (e) { }
     const names = ['Arcticus', 'Borealis', 'Taïga'];
     const players = [{ name, color: 0, ai: null }, ...names.slice(0, n).map((nm, i) => ({ name: nm, color: i + 1, ai: lv }))];
     const seed = Math.floor(Math.random() * 1e9) + 1, sides = mp.sides;
     showHome(false);
-    startGame({ players, sides, advanced: o.adv, sixth: o.six, symb: o.symb, seed });
+    startGame({ players, sides, advanced: o.adv, sixth: o.six, symb: o.symb, asym: o.asym, seed });
   };
+  $('#optAsym').onchange = e => { if (e.target.checked) $('#optAdv').checked = true; };
+  $('#optAdv').onchange = e => { if (!e.target.checked) $('#optAsym').checked = false; };
   if ($('#goResume')) $('#goResume').onclick = () => {
     if (G && !G.over) { showHome(false); return; }
     const o = savedGame(); G = o.G; HIST = o.HIST || []; HISTH = []; prevRot = null; prevStack = null; showHome(false); if (!abortPending()) mainLoop();
@@ -474,9 +489,14 @@ function renderHome() {
   $('#goRules').onclick = () => rulesDialog();
 }
 function catalog() {
-  const d = $('#setup'), F = [['all', 'Toutes'], ['bird', 'Oiseaux'], ['inv', 'Invertébrés'], ['fish', 'Poissons'], ['land', 'Mam. terrestres'], ['mar', 'Mam. marins'], ['symb', 'Symbiotic'], ['end', 'En danger'], ['L', 'Génération longue'], ['S', 'Génération courte']];
+  const d = $('#setup'), F = [['all', 'Toutes'], ['bird', 'Oiseaux'], ['inv', 'Invertébrés'], ['fish', 'Poissons'], ['land', 'Mam. terrestres'], ['mar', 'Mam. marins'], ['symb', 'Symbiotic'], ['end', 'En danger'], ['L', 'Génération longue'], ['S', 'Génération courte'], ['asym', 'Générations asymétriques']];
   const draw = () => {
-    const f = HOME.cat, list = CARDS.filter(c => f === 'all' || c.group === f || (f === 'symb' && c.set === 'symb') || (f === 'end' && c.end) || c.col === f);
+    const f = HOME.cat;
+    if (f === 'asym') {
+      d.innerHTML = `<div class="cathead"><h2>Générations asymétriques <small>14</small></h2><button id="catClose">Fermer</button></div><div class="catf">${F.map(([k, l]) => `<button class="${k === f ? 'on' : ''}" data-cf="${k}">${l}</button>`).join('')}</div><p class="muted">Face de départ puis face améliorée. Cartes 1 à 7 : courtes ; 8 à 14 : longues.</p><div class="catgrid asymg">${Object.keys(ASYM).map(i => `<span class="apair"><img class="zoomable" src="img/cards/A${i}-front.webp" loading="lazy" data-tip="${esc(asymTip(+i, false))}" alt=""><img class="zoomable" src="img/cards/A${i}-back.webp" loading="lazy" data-tip="${esc(asymTip(+i, true))}" alt=""></span>`).join('')}</div>`;
+      d.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { HOME.cat = b.dataset.cf; draw(); }); $('#catClose').onclick = () => d.close(); return;
+    }
+    const list = CARDS.filter(c => f === 'all' || c.group === f || (f === 'symb' && c.set === 'symb') || (f === 'end' && c.end) || c.col === f);
     d.innerHTML = `<div class="cathead"><h2>Cartes Faune <small>${list.length}</small></h2><button id="catClose">Fermer</button></div><div class="catf">${F.map(([k, l]) => `<button class="${k === f ? 'on' : ''}" data-cf="${k}">${l}</button>`).join('')}</div><div class="catgrid">${list.map(c => `<img class="zoomable" src="img/cards/${c.id}.webp" loading="lazy" data-tip="${esc(cardTip(c.id))}" alt="${esc(c.fr)}">`).join('')}</div>`;
     d.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { HOME.cat = b.dataset.cf; draw(); });
     $('#catClose').onclick = () => d.close();
@@ -491,6 +511,7 @@ function rulesDialog() {
   <ul class="acts">${A('fauna', 'jouer une carte en défaussant autant de cartes que son coût')}${A('discovery', 'piocher 2 cartes')}${A('flora', 'placer 2 flore sur la roue longue')}${A('wheels2', 'tourner ses roues de 2 clics')}${A('wheelmig', '1 clic de roue puis 1 migration')}${A('migration', '2 migrations sur le cercle arctique')}${A('ability', 'habileté de la carte de devant d’une colonne, qui passe au fond')}${A('repro', 'reproduction de la carte de devant, puis piocher 1 carte')}${A('colony', 'défausser 1 flore puis placer des jetons d’un groupe sur la carte')}</ul>
   <p><b>Fin de manche :</b> fonte de la banquise, majorités des régions indiquées, effondrements (manches 2 et 3), espèces menacées, événements.</p>
   <p><b>Symbiotic :</b> la capacité Symbiotique utilise l'habileté de n'importe quelle carte de la famille indiquée dans votre écosystème (elle passe au fond de sa colonne). Une capacité Symbiotique ne peut pas en déclencher une autre.</p>
+  <p><b>Générations asymétriques :</b> avec la mise en place avancée, chaque joueur pioche 3 des 14 cartes Génération asymétriques et en garde 1, avant de choisir son animal de départ. Elle remplace sa Génération de base de la même longueur (courte ou longue). Elle a ses propres habileté et reproduction, et se retourne quand sa condition est remplie (survolez la carte pour la voir).</p>
   <p class="muted">Recherche (loupe) : interprétation provisoire — on révèle la pioche jusqu'à une carte de la famille, on la prend, le reste est défaussé.</p></div>`;
   $('#catClose').onclick = () => d.close(); d.showModal();
 }

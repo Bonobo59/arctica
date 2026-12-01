@@ -99,7 +99,7 @@ function createTable(nb) {
   const me = myPid(), gid = newGid(), at = Date.now(), seed = Math.floor(Math.random() * 1e9) + 1, sides = NET.opts.sides || { bear: 'A', lynx: 'A', eagle: 'A' };
   const seats = Array(nb).fill(''), names = Array(nb).fill(''), levels = Array(nb).fill('');
   seats[0] = me; names[0] = myName();
-  const meta = { gid, nb, seats, names, levels, host: me, status: 'open', at, upd: at, seed, turn: -1, opts: { sides, symb: NET.opts.symb, advanced: NET.opts.adv, sixth: NET.opts.six } };
+  const meta = { gid, nb, seats, names, levels, host: me, status: 'open', at, upd: at, seed, turn: -1, opts: { sides, symb: NET.opts.symb, advanced: NET.opts.adv, sixth: NET.opts.six, asym: !!NET.opts.asym } };
   NET.db.set(GP(gid) + '/meta', meta).then(() => {
     NET.db.set(`${NR}/open/${gid}`, { gid, name: myName(), nb, n: 1, at });
     addMine(gid); NET.view = gid; toast('Table créée. Partage le lien ou attends qu’un joueur la rejoigne.'); lobbyRender();
@@ -158,7 +158,7 @@ function gameLine(g, m) {
   else if (m.status === 'end') { st = 'Partie terminée' + (m.result ? ' · ' + esc(m.result) : ''); btn = `<button class="lbtn" data-lopen="${g}">Revoir</button><button class="lbtn" data-lforget="${g}">Retirer</button>`; }
   else { const t = m.turn; st = t === me ? '<b class="myturn">✋ À toi de jouer</b>' : t >= 0 ? `Au tour de ${esc(seatName(m, t))}` : 'Partie lancée'; btn = `<button class="lbtn primary" data-lopen="${g}">Ouvrir</button>`; }
   const sd = m.opts && m.opts.sides ? REGIONS.map(r => m.opts.sides[r]).join('') : 'AAA', mapTxt = sd === 'AAA' ? 'Carte normale' : 'Carte ' + REGIONS.map(r => REGION_FR[r] + ' ' + m.opts.sides[r]).join(' · ');
-  return `<div class="lgame ${m.status === 'play' && m.turn === me ? 'turn' : ''}"><div class="lgh"><span>${st} <small class="muted">· ${mapTxt}${m.opts && m.opts.symb ? ' · Symbiotic' : ''}</small></span><small>${agoTxt(m.upd)}</small></div><div class="lseats">${seatsH}</div><div class="lgb">${btn}</div></div>`;
+  return `<div class="lgame ${m.status === 'play' && m.turn === me ? 'turn' : ''}"><div class="lgh"><span>${st} <small class="muted">· ${mapTxt}${m.opts && m.opts.symb ? ' · Symbiotic' : ''}${m.opts && m.opts.asym ? ' · Gén. asymétriques' : ''}</small></span><small>${agoTxt(m.upd)}</small></div><div class="lseats">${seatsH}</div><div class="lgb">${btn}</div></div>`;
 }
 function lobbyRender() {
   const el = $('#home'); if (!el || !el.classList.contains('lobby') || NETG) return;
@@ -183,6 +183,7 @@ function lobbyRender() {
         ${mapPicker('l', NET.opts.map, NET.opts.pick)}
         <label class="opt2"><input type="checkbox" id="lSymb" ${NET.opts.symb ? 'checked' : ''}> Booster Symbiotic</label>
         <label class="opt2"><input type="checkbox" id="lAdv" ${NET.opts.adv ? 'checked' : ''}> Mise en place avancée</label>
+        <label class="opt2"><input type="checkbox" id="lAsym" ${NET.opts.asym ? 'checked' : ''}> Générations asymétriques <small class="muted">(active la mise en place avancée)</small></label>
         <label class="opt2"><input type="checkbox" id="lSix" ${NET.opts.six ? 'checked' : ''}> Variante Sixième sens</label>
         <p class="muted small">L’hôte peut mettre une IA sur chaque place libre (🤖, plusieurs clics pour changer le niveau).</p></div>
       <div class="lcard"><h2>Tables ouvertes</h2>${open.length ? open.map(t => `<div class="lopen"><span><b>${esc(t.name)}</b> · ${t.n}/${t.nb} joueurs · ${agoTxt(t.at)}</span><button class="lbtn primary" data-ljoin="${t.gid}">Rejoindre</button></div>`).join('') : '<p class="muted">Aucune table ouverte pour l’instant.</p>'}</div>
@@ -203,7 +204,7 @@ document.addEventListener('click', e => {
   if (b.id === 'lBack') { $('#home').classList.remove('lobby'); showHome(true); return; }
   if (b.id === 'lNameOk') { myName(); presence('lobby'); toast('Pseudo enregistré.'); return; }
   if (b.id === 'lSend') { sendChat($('#lChat').value); $('#lChat').value = ''; return; }
-  if (d.lnew) { const mp = readMap('l'); NET.opts = { symb: $('#lSymb').checked, adv: $('#lAdv').checked, six: $('#lSix').checked, map: mp.mode, pick: mp.pick, sides: mp.sides }; createTable(+d.lnew); }
+  if (d.lnew) { const mp = readMap('l'); NET.opts = { symb: $('#lSymb').checked, adv: $('#lAdv').checked, six: $('#lSix').checked, asym: $('#lAsym').checked, map: mp.mode, pick: mp.pick, sides: mp.sides }; if (NET.opts.asym) NET.opts.adv = true; createTable(+d.lnew); }
   else if (d.ljoin) joinTable(d.ljoin);
   else if (d.lai) { const [g, i] = d.lai.split(':'); setSeatAI(g, +i); }
   else if (d.llaunch) launchTable(d.llaunch);
@@ -215,7 +216,8 @@ document.addEventListener('click', e => {
 // garder les réglages de « Créer une table » malgré les rafraîchissements du lobby
 document.addEventListener('change', e => {
   if (!e.target.closest || !e.target.closest('#home.lobby') || !$('#lMap')) return;
-  const mp = readMap('l'); NET.opts = { symb: $('#lSymb').checked, adv: $('#lAdv').checked, six: $('#lSix').checked, map: mp.mode, pick: mp.pick };
+  const mp = readMap('l'); NET.opts = { symb: $('#lSymb').checked, adv: $('#lAdv').checked, six: $('#lSix').checked, asym: $('#lAsym').checked, map: mp.mode, pick: mp.pick };
+  if (e.target.id === 'lAsym' && e.target.checked) { $('#lAdv').checked = true; NET.opts.adv = true; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'lChat') { sendChat(e.target.value); e.target.value = ''; } if (e.key === 'Enter' && e.target && e.target.id === 'lName') { myName(); presence('lobby'); toast('Pseudo enregistré.'); } });
 
@@ -234,7 +236,7 @@ async function openGame2(gid) {
   const moves = []; Object.keys(mv).sort().forEach(k => { moves[+k] = JSON.parse(mv[k].v); });
   const players = m.seats.map((s, i) => ({ name: m.names[i] || 'Joueur', color: i, ai: s === 'ai' ? (m.levels[i] || 'normale') : null }));
   const N = NETG = { gid, meta: m, me: myPid(), mySeat: seatOf(m), moves, mi: 0, catchup: moves.length > 0, unsub: [] };
-  G = newGame({ players, sides: m.opts.sides, advanced: !!m.opts.advanced, sixth: !!m.opts.sixth, symb: !!m.opts.symb, seed: m.seed });
+  G = newGame({ players, sides: m.opts.sides, advanced: !!m.opts.advanced, sixth: !!m.opts.sixth, symb: !!m.opts.symb, asym: !!m.opts.asym, seed: m.seed });
   HIST = []; HISTH = []; viewP = Math.max(0, N.mySeat); prevRot = null; prevStack = null; pending = null;
   N.G = G; Object.defineProperty(G, '_net', { value: N, enumerable: false });
   N.unsub.push(NET.db.on(GP(gid) + '/mv', v => netMoves(N, v || {})));

@@ -78,6 +78,7 @@ function bonusScore(b) { return effStrength(bonusToEffects(b || [])); }
 function quickScore(G, spec, key, v) {
   const p = spec.p, P = G.players[p], t = spec.title || '';
   if (/^Effondrement/.test(t)) return key.startsWith('release:') ? 3 : key.startsWith('wslot:') ? 1 : key.startsWith('ringtok:') ? -1 : -2;
+  if (key.startsWith('asym:')) { const a = ASYM[v]; return effStrength(a.front.ability) + 0.6 * effStrength(a.front.rep) + 0.5 * effStrength(a.back.ability); }
   if (key.startsWith('hand:')) { const id = +key.slice(5); return /payez|défauss|Défauss|Choisissez \d carte|à défausser/i.test(t) ? -cardValue(id) : cardValue(id) + (prereqOk(G, p, CARD[id]) ? 0 : -5); }
   if (key.startsWith('space:')) {
     const M = buildMap(G), sp = M.spaces[v]; let s = bonusScore(sp.b);

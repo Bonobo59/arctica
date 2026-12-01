@@ -156,3 +156,39 @@ const SHEETS = [
   { file: 'marineMammals', cols: 5, w: 1379, h: 2166, from: 124, to: 145 },
   { file: 'symbiotics', cols: 4, w: 1101, h: 1733, from: 146, to: 160 }];
 const GEN_SPRITE = { 'S-front': ['birds', 37], 'S-back': ['birds', 38], 'L-front': ['invertebrates', 32], 'L-back': ['fishes', 32] };
+
+// ---------- Booster Générations asymétriques (14 cartes : 1-7 courtes, 8-14 longues) ----------
+const ASYM = (() => {
+const fl = n => ({ t: 'flora', n }), wh = n => ({ t: 'wheel', n }), mg = n => ({ t: 'mig', n }), dr = n => ({ t: 'draw', n }), pb = n => ({ t: 'bp', n });
+return {
+  1: { col: 'S', front: { ability: [fl(1), mg(1)], rep: [fl(1)] }, back: { ability: [wh(3), pb(2)], rep: [dr(2)] }, cond: { t: 'badges', req: { fish: 2, bird: 1 } } },
+  2: { col: 'S', front: { ability: [{ t: 'rep', col: 'L' }, wh(1)], rep: [{ t: 'payCards', n: 1 }, dr(2)] }, back: { ability: [mg(3), wh(1), pb(2)], rep: [dr(2)] }, cond: { t: 'mammals', n: 3 } },
+  3: { col: 'S', front: { ability: [dr(2)], rep: [mg(1)] }, back: { ability: [fl(1), wh(1), dr(1), pb(3)], rep: [dr(3)] }, cond: { t: 'end', n: 3 } },
+  4: { col: 'S', front: { ability: [{ t: 'payCards', n: 1 }, dr(3)], rep: [wh(1)] }, back: { ability: [wh(2), pb(4)], rep: [pb(3)] }, cond: { t: 'diff', n: 5 } },
+  5: { col: 'S', front: { ability: [mg(2)], rep: [mg(1)] }, back: { ability: [fl(1), wh(2), pb(2)], rep: [wh(1), pb(2)] }, cond: { t: 'noRing' } },
+  6: { col: 'S', front: { ability: [{ t: 'payFlora', n: 1 }, dr(3)], rep: [fl(1), wh(1)] }, back: { ability: [{ t: 'move', col: 'L' }, { t: 'move', col: 'L' }, wh(1), pb(2)], rep: [dr(3)] }, cond: { t: 'colL', n: 5 } },
+  7: { col: 'S', front: { ability: [{ t: 'play', red: 1 }], rep: [dr(1)] }, back: { ability: [{ t: 'move', col: 'L' }, wh(2), pb(1)], rep: [dr(2)] }, cond: { t: 'total', n: 7 } },
+  8: { col: 'L', front: { ability: [mg(1), wh(1)], rep: [fl(1)] }, back: { ability: [mg(3), wh(1), pb(2)], rep: [wh(2)] }, cond: { t: 'badges', req: { inv: 2, bird: 1 } } },
+  9: { col: 'L', front: { ability: [dr(1), mg(1)], rep: [fl(1)] }, back: { ability: [dr(2), wh(1), pb(2)], rep: [fl(2), wh(1)] }, cond: { t: 'same', n: 3 } },
+  10: { col: 'L', front: { ability: [{ t: 'rep', col: 'S' }, wh(1)], rep: [fl(1)] }, back: { ability: [mg(1), pb(2)], rep: [mg(2)] }, cond: { t: 'mig4' } },
+  11: { col: 'L', front: { ability: [dr(2)], rep: [fl(1)] }, back: { ability: [fl(1), wh(1), dr(1), pb(3)], rep: [wh(1), pb(2)] }, cond: { t: 'end', n: 3 } },
+  12: { col: 'L', front: { ability: [dr(1), wh(1)], rep: [fl(1)] }, back: { ability: [{ t: 'move', col: 'S' }, { t: 'move', col: 'S' }, wh(1), pb(2)], rep: [wh(1), pb(2)] }, cond: { t: 'colS', n: 6 } },
+  13: { col: 'L', front: { ability: [fl(1), mg(1)], rep: [dr(1)] }, back: { ability: [pb(1), { t: 'play', red: 2 }], rep: [wh(1), pb(2)] }, cond: { t: 'collapse' } },
+  14: { col: 'L', front: { ability: [{ t: 'play', red: 1 }], rep: [dr(1)] }, back: { ability: [{ t: 'move', col: 'S' }, wh(2), pb(1)], rep: [wh(2)] }, cond: { t: 'total', n: 6 } }
+};
+})();
+function asymCondText(c) {
+  switch (c.t) {
+    case 'badges': return 'avoir ' + Object.entries(c.req).map(([g, n]) => `${n} badge${n > 1 ? 's' : ''} ${GROUP_FR[g]}`).join(' et ');
+    case 'mammals': return `avoir ${c.n} badges Mammifère (terrestre ou marin)`;
+    case 'end': return `avoir ${c.n} badges En danger`;
+    case 'diff': return `avoir ${c.n} familles de Faune différentes`;
+    case 'same': return `avoir ${c.n} badges identiques d’une même famille`;
+    case 'noRing': return 'n’avoir plus aucun jeton Animal sur le cercle arctique';
+    case 'colL': return `avoir ${c.n} cartes dans la colonne longue (carte Génération comprise)`;
+    case 'colS': return `avoir ${c.n} cartes dans la colonne courte (carte Génération comprise)`;
+    case 'total': return `avoir ${c.n} cartes au total dans vos 2 colonnes (cartes Génération comprises)`;
+    case 'mig4': return 'faire une migration avec 4 jetons Animal ou plus';
+    case 'collapse': return 'subir un effondrement de population';
+  }
+}

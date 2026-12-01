@@ -114,7 +114,7 @@ function newGame(opts) {
   const G = { v: 1, rng: opts.seed | 0, opts, log: [], round: 1, turn: 0, phase: 'setup', step: 0, over: false };
   const n = opts.players.length;
   G.players = opts.players.map((pl, i) => ({
-    name: pl.name, color: pl.color, ai: pl.ai || null, bp: 0, hand: [], cols: { L: ['GL'], S: ['GS'] }, gen: { L: false, S: false },
+    name: pl.name, color: pl.color, ai: pl.ai || null, bp: 0, hand: [], cols: { L: ['GL'], S: ['GS'] }, gen: { L: false, S: false }, genId: { L: null, S: null }, flags: {},
     wheels: { L: [null, null, null, null, null], S: [null, null, null] }, release: { bird: 0, inv: 0, fish: 0, land: 0, mar: 0 }, rflora: 0,
     supply: { bird: 6, inv: 6, fish: 6, land: 6, mar: 6 }, sixth: !!opts.sixth, startCard: null
   }));
@@ -133,6 +133,7 @@ function newGame(opts) {
   if (opts.advanced) G.deck.push(...starts);
   else { G.players.forEach((P, i) => P.startCard = starts[i]); G.deck.push(...starts.slice(n)); }
   shuffle(G, G.deck);
+  if (opts.asym) G.asymDeck = shuffle(G, Object.keys(ASYM).map(Number));
   G.leader = 0; G.firstLeader = 0;
   G.players.forEach((P, i) => { P.bp = START_BP[n][i]; P.wheels.L[1] = { k: 'flora' }; P.wheels.L[2] = { k: 'flora' }; G.flora -= 2; });
   log(G, `Nouvelle partie – ${n} joueur${n > 1 ? 's' : ''}. Faces : ${REGIONS.map(r => REGION_FR[r] + ' ' + opts.sides[r]).join(', ')}.`);
@@ -271,7 +272,25 @@ async function searchCard(G, p, badge) {
   }
   G.discard.push(...seen);
 }
-const genEffects = (G, p, col, kind) => GEN[col][G.players[p].gen[col] ? 'back' : 'front'][kind];
+const genDef = (G, p, col) => { const id = G.players[p].genId && G.players[p].genId[col]; return id ? ASYM[id] : GEN[col]; };
+const genEffects = (G, p, col, kind) => genDef(G, p, col)[G.players[p].gen[col] ? 'back' : 'front'][kind];
+function asymCondOk(G, p, c) {
+  const P = G.players[p], ids = [...P.cols.L, ...P.cols.S].filter(x => typeof x === 'number'), cnt = g => ids.filter(i => CARD[i].group === g).length;
+  switch (c.t) {
+    case 'badges': return Object.entries(c.req).every(([g, n]) => cnt(g) >= n);
+    case 'mammals': return cnt('land') + cnt('mar') >= c.n;
+    case 'end': return ids.filter(i => CARD[i].end).length >= c.n;
+    case 'diff': return new Set(ids.map(i => CARD[i].group)).size >= c.n;
+    case 'same': return GROUPS.some(g => cnt(g) >= c.n);
+    case 'noRing': return !G.ring.tokens.some(arr => arr.some(t => t.p === p));
+    case 'colL': return P.cols.L.length >= c.n;
+    case 'colS': return P.cols.S.length >= c.n;
+    case 'total': return P.cols.L.length + P.cols.S.length >= c.n;
+    case 'mig4': return !!(P.flags && P.flags.mig4);
+    case 'collapse': return !!(P.flags && P.flags.collapse);
+  }
+  return false;
+}
 async function activateColumn(G, p, col, ctx = {}) {
   const P = G.players[p], c = P.cols[col]; if (!c.length) return;
   await UI.anim(G, { t: 'cardback', p, col, idx: 0, kind: 'ability' });
@@ -310,6 +329,7 @@ async function devour(G, p, ctx) {
   log(G, `${pname(G, p)} dévore un ${GROUP_FR[v]} et gagne ${k} ${GROUP_FR[g]}.`);
 }
 async function doMigration(G, p, n) {
+  let moved = 0;
   for (let k = 0; k < n; k++) {
     const targets = {};
     G.ring.tokens.forEach((arr, sec) => arr.forEach((t, i) => { if (t.p === p) targets[`ringtok:${sec}:${i}`] = [sec, i]; }));
@@ -320,7 +340,8 @@ async function doMigration(G, p, n) {
     let dest = (sec + 1) % 6; const path = [dest];
     if (tok.g === 'bird' || tok.g === 'land') { let guard = 0; while (G.ring.ice[dest] == null && guard++ < 6) { dest = (dest + 1) % 6; path.push(dest); } }
     await UI.anim(G, { t: 'path', p, g: tok.g, from: `ringtok:${sec}:${i}`, path: path.map(s => 'ring:' + s) });
-    G.ring.tokens[sec].splice(i, 1); G.ring.tokens[dest].push(tok);
+    G.ring.tokens[sec].splice(i, 1); G.ring.tokens[dest].push(tok); moved++;
+    { const P = G.players[p]; P.migAct = (P.migAct || 0) + 1; if (moved >= 4 || P.migAct >= 4) (P.flags = P.flags || {}).mig4 = true; }
     log(G, `${pname(G, p)} migre un ${GROUP_FR[tok.g]} vers ${G.ring.ice[dest] != null ? 'la banquise ' + G.ring.ice[dest] : 'une zone de fonte'}.`);
     await runEffects(G, p, bonusToEffects(ringBonus(G, dest)), { ringToken: { sec: dest, tok } });
   }
@@ -353,7 +374,9 @@ async function playFauna(G, p, red = 0, o = {}) {
 function checkFlips(G, p) {
   const P = G.players[p];
   for (const col of ['L', 'S']) {
-    if (P.gen[col] || P.cols[col].length < GEN[col].flipAt) continue;
+    if (P.gen[col]) continue;
+    const aid = P.genId && P.genId[col];
+    if (aid ? !asymCondOk(G, p, ASYM[aid].cond) : P.cols[col].length < GEN[col].flipAt) continue;
     P.gen[col] = true; const ref = 'G' + col, c = P.cols[col]; c.splice(c.indexOf(ref), 1); c.unshift(ref);
     log(G, `${pname(G, p)} retourne sa carte Génération ${col === 'L' ? 'longue' : 'courte'} !`);
   }
@@ -412,6 +435,7 @@ async function placeToken(G, p, g, sid) {
 
 // ---------- actions ----------
 async function doAction(G, p, a) {
+  G.players[p].migAct = 0; // jetons migrés pendant cette action (Génération asymétrique n°10)
   switch (a) {
     case 'fauna': return playFauna(G, p, 0, { optional: false });
     case 'discovery': drawCards(G, p, 2); return true;
@@ -432,6 +456,10 @@ function availableActions(G, space) { return ACTION_SPACES[space].w.map(([w, q])
 
 // ---------- boucle de jeu ----------
 async function step(G) {
+  await step0(G);
+  if (G.players) G.players.forEach((P, q) => checkFlips(G, q));
+}
+async function step0(G) {
   const n = G.players.length;
   if (G.phase === 'setup') {
     // un joueur à la fois
@@ -439,6 +467,12 @@ async function step(G) {
     const P = G.players[p];
     if (G.opts.advanced) {
       drawCards(G, p, 8);
+      if (G.opts.asym && G.asymDeck && G.asymDeck.length) {
+        const three = G.asymDeck.splice(0, 3);
+        const id = await ask(G, { p, kind: 'asym', title: 'Générations asymétriques : choisissez 1 carte Génération parmi ces 3', cards: three.map(i => 'A' + i), targets: Object.fromEntries(three.map(i => ['asym:' + i, i])) });
+        P.genId[ASYM[id].col] = id;
+        log(G, `${pname(G, p)} prend une Génération ${ASYM[id].col === 'L' ? 'longue' : 'courte'} asymétrique (n°${id}).`);
+      }
       let ok = P.hand.filter(id => !CARD[id].pre.length && P.hand.length - 1 >= CARD[id].cost);
       while (!ok.length) { G.discard.push(...P.hand.splice(0)); drawCards(G, p, 8); ok = P.hand.filter(id => !CARD[id].pre.length && P.hand.length - 1 >= CARD[id].cost); }
       for (;;) {
@@ -595,6 +629,7 @@ function majorityPreview(G, r, R) {
 async function collapse(G, p, g) {
   const P = G.players[p];
   log(G, `Effondrement : ${pname(G, p)} n'a plus de ${GROUP_FR[g]} en réserve.`);
+  (P.flags = P.flags || {}).collapse = true;
   for (let k = 0; k < 3; k++) {
     const targets = {};
     for (const [sid, arr] of Object.entries(G.map.tokens)) arr.forEach((t, i) => { if (t.p === p && t.g === g) targets[`maptok:${sid}:${i}`] = ['map', sid, i]; });
