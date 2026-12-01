@@ -339,6 +339,12 @@
   @keyframes hullIn { from { opacity:0; } to { opacity:1; } }
   .skull { position:fixed; z-index:180; font-size:34px; pointer-events:none; }
   .ringzone.tgt { background:rgba(63,191,90,.45) !important; box-shadow:0 0 0 5px #2fae4e !important; }
+  .abox { position:absolute; left:4px; bottom:4px; display:flex; align-items:flex-end; gap:8px; padding:8px; background:rgba(255,255,255,.9); border-radius:14px; box-shadow:0 6px 18px #0003; border:2px solid #4f7fa6; pointer-events:auto; }
+  .adeck { position:relative; } .adeck img { width:62px; border-radius:6px; display:block; box-shadow:0 2px 4px #0005; }
+  .adeck b { position:absolute; right:-6px; top:-6px; background:#0e3f5a; color:#fff; border-radius:10px; padding:0 6px; font-size:12px; }
+  .aface { width:96px; border-radius:7px; box-shadow:0 3px 8px #0006; } .aface.empty { display:inline-block; height:151px; border:2px dashed #9ab; box-sizing:border-box; border-radius:7px; }
+  .aaide { width:62px; border-radius:6px; opacity:.9; }
+  .acolwrap { display:flex; gap:18px; align-items:flex-start; } .ainfo { font-size:13px; color:#456; max-width:260px; }
 </style>
 </head>
 <body>
@@ -363,6 +369,7 @@
 <script src="cards.js"></script>
 <script src="data.js"></script>
 <script src="engine.js"></script>
+<script src="solo.js"></script>
 <script src="ai_weights.js"></script>
 <script src="ai.js"></script>
 <script src="firebase-app-compat.js"></script>

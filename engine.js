@@ -111,10 +111,11 @@ function ringBonus(G, sec) {
 
 // ---------- mise en place ----------
 function newGame(opts) {
+  if (opts.solo && opts.players.length === 1) opts = { ...opts, players: soloSetupPlayers(opts) };
   const G = { v: 1, rng: opts.seed | 0, opts, log: [], round: 1, turn: 0, phase: 'setup', step: 0, over: false };
   const n = opts.players.length;
   G.players = opts.players.map((pl, i) => ({
-    name: pl.name, color: pl.color, ai: pl.ai || null, bp: 0, hand: [], cols: { L: ['GL'], S: ['GS'] }, gen: { L: false, S: false }, genId: { L: null, S: null }, flags: {},
+    name: pl.name, color: pl.color, ai: pl.ai || null, automa: pl.automa || null, bp: 0, hand: [], cols: { L: ['GL'], S: ['GS'] }, gen: { L: false, S: false }, genId: { L: null, S: null }, flags: {},
     wheels: { L: [null, null, null, null, null], S: [null, null, null] }, release: { bird: 0, inv: 0, fish: 0, land: 0, mar: 0 }, rflora: 0,
     supply: { bird: 6, inv: 6, fish: 6, land: 6, mar: 6 }, sixth: !!opts.sixth, startCard: null
   }));
@@ -134,6 +135,7 @@ function newGame(opts) {
   else { G.players.forEach((P, i) => P.startCard = starts[i]); G.deck.push(...starts.slice(n)); }
   shuffle(G, G.deck);
   if (opts.asym) G.asymDeck = shuffle(G, Object.keys(ASYM).map(Number));
+  if (opts.solo) soloInit(G);
   G.leader = 0; G.firstLeader = 0;
   G.players.forEach((P, i) => { P.bp = START_BP[n][i]; P.wheels.L[1] = { k: 'flora' }; P.wheels.L[2] = { k: 'flora' }; G.flora -= 2; });
   log(G, `Nouvelle partie – ${n} joueur${n > 1 ? 's' : ''}. Faces : ${REGIONS.map(r => REGION_FR[r] + ' ' + opts.sides[r]).join(', ')}.`);
@@ -173,6 +175,7 @@ async function clickWheels(G, p, n) {
   for (let k = 0; k < n; k++) {
     await UI.anim(G, { t: 'wheel', p });
     P.clicks = (P.clicks || 0) + 1;
+    if (P.wheels.A) { const w = P.wheels.A, out = w[w.length - 1]; if (out) await automaFall(G, out, w.length - 1); for (let i = w.length - 1; i > 0; i--) w[i] = w[i - 1]; w[0] = null; }
     for (const col of ['L', 'S']) {
       const w = P.wheels[col], out = w[w.length - 1];
       for (let i = w.length - 1; i > 0; i--) w[i] = w[i - 1]; w[0] = null;
@@ -189,7 +192,7 @@ function badgeCount(G, p, badge) {
 }
 function prereqOk(G, p, c) { return c.pre.every(q => badgeCount(G, p, q.badge) >= q.n); }
 function canPlayAny(G, p, red) { const P = G.players[p]; return P.hand.some(id => prereqOk(G, p, CARD[id]) && P.hand.length - 1 >= Math.max(0, CARD[id].cost - red)); }
-function cardLabel(ref) { return ref === 'GL' ? 'Génération longue' : ref === 'GS' ? 'Génération courte' : CARD[ref].fr; }
+function cardLabel(ref) { return ref === 'GL' ? 'Génération longue' : ref === 'GS' ? 'Génération courte' : ref === 'GA' ? 'Génération de l\'Automa' : CARD[ref] ? CARD[ref].fr : String(ref); }
 function tokensOnBoard(G, p, g) {
   let n = 0; for (const arr of Object.values(G.map.tokens)) for (const t of arr) if (t.p === p && (!g || t.g === g)) n++;
   for (const arr of G.ring.tokens) for (const t of arr) if (t.p === p && (!g || t.g === g)) n++;
@@ -466,7 +469,7 @@ async function placeToken(G, p, g, sid) {
     log(G, `Connexion créée ${q === p ? '' : 'avec ' + pname(G, q) + ' '}: ${bonusText(L.bonus) || 'aucun bonus'}.`);
     if (G.players.length === 2) gainBP(G, p, 1, 'connexion à 2 joueurs', 'colony');
     await runEffects(G, p, bonusToEffects(L.bonus), { src: 'colony' });
-    if (q !== p) await runEffects(G, q, bonusToEffects(L.bonus), { src: 'colony' });
+    if (q !== p) await runEffects(G, q, bonusToEffects(L.bonus).filter(e => !G.players[q].automa || e.t === 'bp'), { src: 'colony' });
   }
 }
 
@@ -506,6 +509,7 @@ async function step0(G) {
     // un joueur à la fois
     const p = G.step;
     const P = G.players[p];
+    if (isSolo(G) && !G.soloReady) { G.soloReady = true; await soloSetup(G); }
     if (G.opts.advanced) {
       await drawCards(G, p, 8);
       if (G.opts.asym && G.asymDeck && G.asymDeck.length) {
@@ -538,11 +542,12 @@ async function step0(G) {
     await runEffects(G, p, c.play, { card: c.id });
     checkFlips(G, p);
     G.step++;
-    if (G.step >= n) { G.phase = 'leader'; G.step = 0; log(G, `— Manche 1 — Majorités : ${G.doubles[0].map(r => REGION_FR[r]).join(' & ')}.`); }
+    if (G.step >= n || (isSolo(G) && G.step >= 1)) { G.phase = 'leader'; G.step = 0; log(G, `— Manche 1 — Majorités : ${G.doubles[0].map(r => REGION_FR[r]).join(' & ')}.`); }
     return;
   }
   if (G.phase === 'leader') {
     const p = G.leader;
+    if (G.players[p].automa) { await automaLeaderStep(G); G.phase = 'act'; G.step = 0; return; }
     const free = [0, 1, 2, 3, 4, 5].filter(i => !G.markers.placed.includes(i) && i !== G.markers.stackPos);
     const sp = await ask(G, { p, title: `Meneur : placez la pile de marqueurs (tour ${G.turn + 1}/5)`, targets: Object.fromEntries(free.map(i => ['aspace:' + i, i])) });
     // la pile se déplace tout de suite, puis on choisit une roue et un sens avec les flèches
@@ -566,7 +571,11 @@ async function step0(G) {
     G.phase = 'act'; G.step = 0; return;
   }
   if (G.phase === 'act') {
-    const p = (G.leader + G.step) % n, isLeader = G.step === 0;
+    let p = (G.leader + G.step) % n, isLeader = G.step === 0;
+    if (isSolo(G)) { // l'Automa agit toujours en premier
+      if (G.step === 0) { await automaActStep(G, G.leader === HUMAN); G.step = 1; return; }
+      p = HUMAN; isLeader = G.leader === HUMAN;
+    }
     if (isLeader) {
       const rest = [...G.avail];
       while (rest.length) {
@@ -604,6 +613,7 @@ async function endRoundStep(G) {
     if (cfg.melt) {
       const sec = G.ring.ice.indexOf(cfg.melt);
       if (sec >= 0) {
+        if (isSolo(G)) await automaMelt(G, sec);
         for (const t of G.ring.tokens[sec]) G.players[t.p].supply[t.g]++;
         if (G.ring.tokens[sec].length) log(G, `${G.ring.tokens[sec].length} jeton(s) disparaissent avec la banquise.`);
         G.ring.tokens[sec] = []; G.ring.ice[sec] = null; log(G, `— Fin de manche ${R} — La banquise ${cfg.melt} fond.`);
@@ -624,7 +634,7 @@ async function endRoundStep(G) {
   if (st === 'collapse') {
     if (cfg.collapse) {
       const p = order[G.sub || 0];
-      for (const g of GROUPS) if (G.players[p].supply[g] === 0) await collapse(G, p, g);
+      if (!G.players[p].automa) for (const g of GROUPS) if (G.players[p].supply[g] === 0) await collapse(G, p, g);
       G.sub = (G.sub || 0) + 1; if (G.sub < n) return; G.sub = 0;
     }
     G.step++; return;
@@ -705,7 +715,18 @@ async function runEvents(G, regs, order) {
   const mine = p => { const out = []; for (const sid of affected) (G.map.tokens[sid] || []).forEach((t, i) => { if (t.p === p) out.push({ sid, i, t }); }); return out; };
   for (const p of order) {
     const P = G.players[p];
+    if (P.automa) { // un seul jeton sauvé par événement : le plus à gauche, remis sur la roue de l'Automa
+      for (const e of evs) {
+        const pick = automaRescuePick(G, M, mine(p).filter(o => M.spaces[o.sid].region === e.r));
+        const w = G.players[HUMAN].wheels.A, j = w ? w.findIndex(x => !x) : -1;
+        if (!pick || j < 0) continue;
+        await UI.anim(G, { t: 'fly', p, g: pick.t.g, from: `maptok:${pick.sid}:${pick.i}`, to: `wslot:A:${j}`, toP: HUMAN });
+        G.map.tokens[pick.sid].splice(pick.i, 1); w[j] = { k: 'fauna', g: pick.t.g, a: true }; ST(G, p).saved++;
+        log(G, `L'Automa sauve un ${GROUP_FR[pick.t.g]} sur sa roue.`);
+      }
+    }
     for (;;) {
+      if (P.automa) break;
       const savable = mine(p).filter(o => fleeSecs(M.spaces[o.sid], o.t).length);
       if (!savable.length || P.rflora < 1) break;
       const v = await ask(G, { p, title: `Événement : cliquez un animal menacé pour le sauver (1 flore chacun, il vous reste ${P.rflora} flore)`, targets: Object.fromEntries(savable.map(o => [`maptok:${o.sid}:${o.i}`, [o.sid, o.i]])), options: [{ v: null, label: 'Terminer le sauvetage' }] });
@@ -741,9 +762,10 @@ function finalScoring(G) {
     const wh = [...P.wheels.L, ...P.wheels.S].filter(Boolean).length;
     const cards = [...P.cols.L, ...P.cols.S].filter(x => typeof x === 'number');
     const vp = cards.reduce((a, id) => a + CARD[id].vp, 0);
-    const st = ST(G, p), row = { p, base: P.bp, rel, wheels: Math.floor(wh / 2), cards: vp, nCards: cards.length, start: START_BP[G.players.length][p], ends: cards.filter(id => CARD[id].end).length, st };
-    row.total = P.bp + rel + row.wheels + vp; P.bp = row.total;
-    log(G, `${pname(G, p)} : ${row.base} + ${rel} (zone) + ${row.wheels} (roues) + ${vp} (cartes) = <b>${row.total} PB</b>.`);
+    const af = P.automa ? automaFinal(G, p) : null;
+    const st = ST(G, p), row = { p, base: P.bp, rel: af ? af.rel : rel, wheels: af ? 0 : Math.floor(wh / 2), cards: af ? af.cards : vp, nCards: af ? af.nCards : cards.length, start: START_BP[G.players.length][p], ends: cards.filter(id => CARD[id].end).length, st };
+    row.total = P.bp + row.rel + row.wheels + row.cards; P.bp = row.total;
+    log(G, `${pname(G, p)} : ${row.base} + ${row.rel} (${P.automa ? "jetons" : "zone"}) + ${row.wheels} (roues) + ${row.cards} (cartes) = <b>${row.total} PB</b>.`);
     return row;
   });
   const best = [...G.final].sort((a, b) => b.total - a.total || b.nCards - a.nCards)[0];

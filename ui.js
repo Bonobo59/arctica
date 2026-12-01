@@ -14,7 +14,7 @@ const GEARS = {              // roues du plateau joueur (coordonnées plateau.pn
   S: { x: 735, y: 496, img: 'gearS', d: 351, dir: 1, step: 60 },
   T: { x: 803.6, y: 180, img: 'gearTiny', d: 173, dir: 1, step: 120 }
 };
-const HOLE_R = 89.6, SLOT_ANG = { L: [240, 300, 0, 60, 120], S: [0, 60, 120] };
+const HOLE_R = 89.6, SLOT_ANG = { L: [240, 300, 0, 60, 120], S: [0, 60, 120], A: [240, 180, 120, 60] };
 
 const UI = {
   ask(Gs, spec) {
@@ -47,6 +47,7 @@ function tgt(key) { if (!pending || pending.ai || pending.wait || !key) return n
 const hdSrc = s => s.replace(/img\/cards\/(?!hd\/)/, 'img/cards/hd/');
 function cardSrc(ref, P) {
   if (typeof ref === 'number') return `img/cards/${ref}.webp`;
+  if (ref === 'GA') return `img/cards/GA-${P && P.agen ? 'back' : 'front'}.webp`;
   if (ref[0] === 'A') return `img/cards/${ref}-front.webp`;
   const id = P && P.genId && P.genId[ref[1]];
   return `img/cards/${id ? 'A' + id : ref}-${P && P.gen[ref[1]] ? 'back' : 'front'}.webp`;
@@ -56,6 +57,7 @@ function asymTip(id, flipped) {
   return `Génération ${a.col === 'L' ? 'longue' : 'courte'} asymétrique n°${id} (${flipped ? 'améliorée' : 'face de départ'})\nHabileté : ${f.ability.map(effText).join(', ')}\nReproduction : ${f.rep.map(effText).join(', ')}${flipped ? '' : `\nFace améliorée : ${a.back.ability.map(effText).join(', ')} / repro. ${a.back.rep.map(effText).join(', ')}\nSe retourne en : ${asymCondText(a.cond)}.`}`;
 }
 function cardTip(ref, P) {
+  if (ref === 'GA') return `Génération de l'Automa (${P && P.agen ? 'améliorée' : 'face de départ'})\nHabileté ou Reproduction : ${P && P.agen ? 4 : 2} PB puis reproduction de la carte suivante\nSe retourne à 6 cartes dans la colonne.`;
   if (typeof ref !== 'number' && ref[0] === 'A') return asymTip(+ref.slice(1), false);
   if (typeof ref !== 'number' && P && P.genId && P.genId[ref[1]]) return asymTip(P.genId[ref[1]], P.gen[ref[1]]);
   if (typeof ref !== 'number') {
@@ -196,6 +198,7 @@ function renderBoard() {
   prevRot = G.wheelsRot.slice(); prevStack = G.markers.stackPos;
 }
 const MAJ_POS = { eagle: 'tl', bear: 'tr', lynx: 'br' };
+function acardTip(i) { const c = AUTOMA_CARDS[i]; return `Carte Action de l'Automa n°${i + 1}\nPile : avance de ${c.n} case${c.n > 1 ? 's' : ''} (sens horaire, cases occupées sautées)\nRoue : ${c.up ? 'celle du haut ↑' : 'celle du bas ↓'}, sens ${c.cw ? 'horaire' : 'antihoraire'}${c.block ? '\nIcône : quand vous êtes meneur, l\u2019Automa ne peut pas faire Faune' : ''}${c.bonus ? '\nBonus : ' + (c.bonus === 'repro' ? 'Reproduction' : 'Colonie') : ''}`; }
 function renderMaj() {
   const el = $('#majBoxes'); if (!el) return;
   if (!G || G.over) { el.innerHTML = ''; return; }
@@ -208,7 +211,7 @@ function renderMaj() {
     return `<div class="majbox ${MAJ_POS[r]} r-${r}" data-maj="${r}" title="${esc(`Majorité ${REGION_FR[r]} en fin de manche ${R}` + (order.length ? ' — ' + order.map(q => `${G.players[q].name} : ${cnt[q]} jeton(s) → ${pts[q]} PB`).join(', ') : ''))}">
       <img class="mreg" src="img/maj_${r}.webp" alt="${REGION_FR[r]}">
       ${cols.map((c, k) => `<span class="mcol"><span class="pvb sm ${c.tie ? 'tie' : ''}" data-a="majpv:${r}:${k}"><b>${c.v}</b></span>${c.q != null ? blankToken(G.players[c.q].color, cnt[c.q], 34) : '<span class="mslot"></span>'}</span>`).join('')}</div>`;
-  }).join('');
+  }).join('') + (isSolo(G) ? `<div class="abox bl" title="Cartes Action de l'Automa"><span class="adeck" data-a="adeck"><img src="img/cards/AC-back.webp" alt=""><b>${G.adeck.length}</b></span>${G.acard != null ? `<img class="zoomable aface" data-a="aface" src="img/cards/AC${G.acard + 1}.webp" data-tip="${esc(acardTip(G.acard))}" alt="">` : '<span class="aface empty" data-a="aface"></span>'}<img class="zoomable aaide" src="img/cards/AC-aide.webp" data-tip="Aide de jeu de l'Automa" alt=""></div>` : '');
 }
 function blankToken(color, n, size = 46) {
   const cell = 1234 / 5, s = size / cell, col = PLAYER_COLORS[color].row + 1;
@@ -222,9 +225,9 @@ function stackHTML(n, extra = '') {
 function gearHTML(P, key) {
   const g = GEARS[key], s = PB_SCALE, rot = (P.clicks || 0) * g.step * g.dir;
   let h = `<div class="gear" data-gear="${key}" style="left:${(g.x - g.d / 2) * s}px;top:${(g.y - g.d / 2) * s}px;width:${g.d * s}px;height:${g.d * s}px;transform:rotate(${rot}deg)"><img src="img/${g.img}.webp">`;
-  if (key === 'L' || key === 'S') P.wheels[key].forEach((t, i) => {
+  if ((key === 'L' || key === 'S' || key === 'A') && P.wheels[key]) P.wheels[key].forEach((t, i) => {
     const a = (SLOT_ANG[key][i] - rot - 90) * Math.PI / 180, cx = g.d * s / 2 + HOLE_R * s * Math.cos(a), cy = g.d * s / 2 + HOLE_R * s * Math.sin(a), k = `wslot:${key}:${i}`, tt = tgt(k), sz = 62 * s;
-    h += `<span class="wslot ${tt ? 'tgt' : ''}" data-k="${k}" data-a="${k}" style="left:${cx - sz / 2}px;top:${cy - sz / 2}px;width:${sz}px;height:${sz}px;transform:rotate(${-rot}deg)">${t ? tokenImg(P.color, t.k === 'flora' ? 'flora' : t.g, sz) : ''}</span>`;
+    h += `<span class="wslot ${tt ? 'tgt' : ''}" data-k="${k}" data-a="${k}" style="left:${cx - sz / 2}px;top:${cy - sz / 2}px;width:${sz}px;height:${sz}px;transform:rotate(${-rot}deg)">${t ? tokenImg(t.a ? G.players[AP(G)].color : P.color, t.k === 'flora' ? 'flora' : t.g, sz) : ''}</span>`;
   });
   return h + `</div>`;
 }
@@ -238,7 +241,17 @@ function columnHTML(P, col) {
   h += cardHTML(cards[0], w, P, `col:${col}:0`, 'front');
   return h + `</div></div>`;
 }
+function renderAutoma(p) {
+  const P = G.players[p], w = 108;
+  let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => P.supply[g] ? `<span class="rtok2" data-a="supply:${g}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>` : `<span class="rtok2 empty" data-a="supply:${g}">${tokenImg(P.color, g, 30)}<i class="rx">✕</i></span>`).join('')}<span class="rlabel score">${P.bp} PB</span></div>`;
+  h += `<div class="acolwrap"><div class="column"><div class="coltitle">Colonne de l'Automa <small>${P.acol.length}${P.agen ? '' : '/6'}</small></div><div class="stackcol">`;
+  for (let i = P.acol.length - 1; i >= 1; i--) h += `<div class="banner" data-k="col:A:${i}"><img class="zoomable" src="${cardSrc(P.acol[i], P)}" width="${w}" data-tip="${esc(cardTip(P.acol[i], P))}"></div>`;
+  h += cardHTML(P.acol[0], w, P, 'col:A:0', 'front') + `</div></div>`;
+  h += `<div class="ainfo"><p><b>Niveau ${P.automa}</b> : ${AUTOMA_BP[P.automa]} PB par habileté.</p><p>Ses jetons tombent de la roue du haut de votre plateau sur les banquises des régions de majorité.</p></div></div>`;
+  return h;
+}
 function renderPlayer(p) {
+  if (G.players[p].automa) return renderAutoma(p);
   RP = p;
   const P = G.players[p], s = PB_SCALE;
   let h = `<div class="reserve"><span class="rlabel">Réserve</span>${GROUPS.map(g => P.supply[g] ? `<span class="rtok2" data-a="supply:${g}" title="${GROUP_FR[g]} en réserve">${tokenImg(P.color, g, 30)}<b>${P.supply[g]}</b></span>` : `<span class="rtok2 empty" data-a="supply:${g}" title="Plus aucun ${GROUP_FR[g]} en réserve : effondrement en fin de manche 2 et 3">${tokenImg(P.color, g, 30)}<i class="rx">✕</i><img class="rcol" src="img/ic_collapse.webp" alt=""></span>`).join('')}<span class="rlabel score">${P.bp} PB</span></div>`;
@@ -271,7 +284,7 @@ function statBox(p) {
   return `<button class="pstat ${pending && pending.spec.p === p ? 'act' : ''}" data-view="${p}" style="--pc:${PLAYER_COLORS[P.color].css}">
     <span class="psn">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''}</span><span class="psb">${P.bp} PB</span>
     <span class="psrow"><span class="psrel" title="Zone de libération">${rel.map(g => `<i title="${GROUP_FR[g]}">${tokenImg(P.color, g, 24)}<b>${P.release[g]}</b></i>`).join('')}${P.rflora ? `<i title="Flore">${tokenImg(P.color, 'flora', 24)}<b>${P.rflora}</b></i>` : ''}</span>
-    <i class="psi" data-a="phand:${p}" title="Cartes en main"><img src="img/ic_hand.webp" alt=""><b>${P.hand.length}</b></i><i class="psi" title="Animaux en danger dans les colonnes"><img src="img/badge_end.webp" alt=""><b>${badgeCount(G, p, 'end')}</b></i></span></button>`;
+    ${P.automa ? `<i class="psi" data-a="phand:${p}" title="Cartes dans la colonne de l'Automa"><img src="img/ic_hand.webp" alt=""><b>${P.acol.length}</b></i>` : `<i class="psi" data-a="phand:${p}" title="Cartes en main"><img src="img/ic_hand.webp" alt=""><b>${P.hand.length}</b></i>`}<i class="psi" title="Animaux en danger dans les colonnes"><img src="img/badge_end.webp" alt=""><b>${badgeCount(G, p, 'end')}</b></i></span></button>`;
 }
 function renderPlayers() {
   $('#ptabs').innerHTML = `<div class="pstats">${G.players.map((_, p) => statBox(p)).join('')}</div>`;
@@ -354,11 +367,30 @@ async function playAnim(ev) {
     }));
     return;
   }
+  if (ev.t === 'pause') { await sleep(ev.ms || 500); return; }
+  if (ev.t === 'aaction') {
+    const from = document.querySelector('[data-a="adeck"]'), to = document.querySelector('[data-a="aface"]'); if (!from || !to) return;
+    const ra = from.getBoundingClientRect(), rb = to.getBoundingClientRect();
+    const f = document.createElement('img'); f.src = 'img/cards/AC-back.webp'; f.className = 'flycard'; document.body.appendChild(f);
+    await f.animate([{ left: ra.left + 'px', top: ra.top + 'px', width: ra.width + 'px' }, { left: rb.left + 'px', top: rb.top + 'px', width: rb.width + 'px' }], { duration: 380, easing: 'ease-out', fill: 'forwards' }).finished;
+    await f.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 120, fill: 'forwards' }).finished;
+    f.src = hdSrc(`img/cards/AC${ev.id + 1}.webp`);
+    await f.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1) scale(2.2)', offset: .6 }, { transform: 'scale(2.2)' }], { duration: 900, fill: 'forwards' }).finished;
+    await sleep(500); f.remove(); return;
+  }
+  if (ev.t === 'acard') {
+    const b = anchor('col:A:0'); if (!b) return;
+    const rb = b.getBoundingClientRect(), f = document.createElement('img'); f.src = 'img/cards/back.webp'; f.className = 'flycard'; document.body.appendChild(f);
+    await f.animate([{ left: innerWidth + 30 + 'px', top: rb.top - 100 + 'px', width: '110px' }, { left: rb.left + 'px', top: rb.top + 'px', width: rb.width + 'px' }], { duration: 480, easing: 'ease-out', fill: 'forwards' }).finished;
+    await f.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 120, fill: 'forwards' }).finished;
+    f.src = cardSrc(ev.id); await f.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 140, fill: 'forwards' }).finished;
+    await sleep(150); f.remove(); return;
+  }
   if (ev.t === 'fly') {
-    const a = anchor(ev.from), b = anchor(ev.to); if (!a || !b) return;
+    const a = anchor(ev.from), b = ev.toP != null ? (document.querySelector(`.pb[data-p="${ev.toP}"] [data-a="${ev.to}"]`) || anchor(ev.to)) : anchor(ev.to); if (!a || !b) return;
     const ca = center(a), cb = center(b), scale = parseFloat(getComputedStyle($('#boardInner')).transform.split(',')[0].slice(7)) || 1;
     const sz = TOK_MAP * scale;
-    await flyToken(tokenImg(P.color, ev.g, sz), ca, cb, 800);
+    await flyToken(tokenImg(ev.color != null ? ev.color : P.color, ev.g, sz), ca, cb, 800);
     return;
   }
   if (ev.t === 'card') {
@@ -584,7 +616,7 @@ function readMap(px) {
 function renderHome() {
   const sv = (G && !G.over && !NETG) ? { G } : savedGame();
   let pr = {}; try { pr = JSON.parse(localStorage.getItem('ar_prefs') || '{}'); } catch (e) { }
-  const nAI = pr.n || 1, lvl = pr.lvl || 'normale', ext = { symb: pr.symb ?? true, adv: !!pr.adv, six: !!pr.six, asym: !!pr.asym };
+  const nAI = pr.n ?? 1, lvl = pr.lvl || 'normale', ext = { symb: pr.symb ?? true, adv: !!pr.adv, six: !!pr.six, asym: !!pr.asym };
   const chip = (id, on, t, sub) => `<label class="xchip"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${t}</b><small>${sub}</small></span></label>`;
   $('#home').innerHTML = `<div class="mhero"><img class="logo" src="img/logo.webp" alt="ARCTICA"></div>
   <div class="hgrid">
@@ -600,7 +632,7 @@ function renderHome() {
     </div>
     <div class="mcard ai"><h2><span class="mic">🤖</span>Partie contre l’IA</h2>
       <div class="mrow">
-        <label class="mf">Adversaires<select id="mN">${[1, 2, 3].map(n => `<option value="${n}" ${n === nAI ? 'selected' : ''}>${n} IA</option>`).join('')}</select></label>
+        <label class="mf">Adversaires<select id="mN">${[0, 1, 2, 3].map(n => `<option value="${n}" ${n === nAI ? 'selected' : ''}>${n ? n + ' IA' : 'Automa (solo)'}</option>`).join('')}</select></label>
         <label class="mf">Niveau<select id="mLvl">${[['facile', 'Facile'], ['normale', 'Normal'], ['difficile', 'Difficile']].map(([v, l]) => `<option value="${v}" ${v === lvl ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       </div>
       <label class="mf">Ton nom<input id="meName" maxlength="18" value="${esc(localStorage.getItem('ar_name') || 'Joueur')}"></label>
@@ -618,9 +650,10 @@ function renderHome() {
     try { localStorage.setItem('ar_name', name); localStorage.setItem('ar_prefs', JSON.stringify(o)); } catch (e) { }
     const names = ['Arcticus', 'Borealis', 'Taïga'];
     const players = [{ name, color: 0, ai: null }, ...names.slice(0, n).map((nm, i) => ({ name: nm, color: i + 1, ai: lv }))];
+    const solo = n === 0 ? lv : null;
     const seed = Math.floor(Math.random() * 1e9) + 1, sides = mp.sides;
     showHome(false);
-    startGame({ players, sides, advanced: o.adv, sixth: o.six, symb: o.symb, asym: o.asym, seed });
+    startGame({ players, sides, advanced: o.adv, sixth: o.six, symb: o.symb, asym: o.asym, solo, seed });
   };
   $('#optAsym').onchange = e => { if (e.target.checked) $('#optAdv').checked = true; };
   $('#optAdv').onchange = e => { if (!e.target.checked) $('#optAsym').checked = false; };
