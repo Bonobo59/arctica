@@ -210,7 +210,7 @@ function renderMaj() {
     const cols = vals.map((v, k) => { const q = order[k]; return { v: q != null ? pts[q] : v, q, tie: q != null && pts[q] !== v }; });
     return `<div class="majbox ${MAJ_POS[r]} r-${r}" data-maj="${r}" title="${esc(`Majorité ${REGION_FR[r]} en fin de manche ${R}` + (order.length ? ' — ' + order.map(q => `${G.players[q].name} : ${cnt[q]} jeton(s) → ${pts[q]} PB`).join(', ') : ''))}">
       <img class="mreg" src="img/maj_${r}.webp" alt="${REGION_FR[r]}">
-      ${cols.map((c, k) => `<span class="mcol"><span class="pvb sm ${c.tie ? 'tie' : ''}" data-a="majpv:${r}:${k}"><b>${c.v}</b></span>${c.q != null ? blankToken(G.players[c.q].color, cnt[c.q], 34) : '<span class="mslot"></span>'}</span>`).join('')}</div>`;
+      ${cols.map((c, k) => `<span class="mcol"><span class="pvb sm ${c.tie ? 'tie' : ''}" data-a="majpv:${r}:${k}"><b>${c.v}</b></span>${c.q != null ? blankToken(G.players[c.q].color, cnt[c.q], 26) : '<span class="mslot"></span>'}</span>`).join('')}</div>`;
   }).join('') + (isSolo(G) ? `<div class="abox bl" title="Cartes Action de l'Automa"><span class="adeck" data-a="adeck"><img src="img/cards/AC-back.webp" alt=""><b>${G.adeck.length}</b></span>${G.acard != null ? `<img class="zoomable aface" data-a="aface" src="img/cards/AC${G.acard + 1}.webp" data-tip="${esc(acardTip(G.acard))}" alt="">` : '<span class="aface empty" data-a="aface"></span>'}<img class="zoomable aaide" src="img/cards/AC-aide.webp" data-tip="Aide de jeu de l'Automa" alt=""></div>` : '');
 }
 function blankToken(color, n, size = 46) {
@@ -583,7 +583,7 @@ function undo() {
 function startGame(opts) { if (NETG) netQuit(true); G = newGame(opts); save(); HIST = []; HISTH = []; viewP = 0; prevRot = null; prevStack = null; if (!abortPending()) mainLoop(); }
 function fitBoard() {
   const wrap = $('#boardWrap'), w = wrap.clientWidth, h = Math.max(420, window.innerHeight - ($('#promptbar').offsetHeight || 90) - 70);
-  const side = Math.min(w, h), s = side * 0.93 / BW * boardZoom;
+  const side = Math.min(w, h), s = side * 0.99 / BW * boardZoom;
   const inner = $('#boardInner');
   inner.style.transform = `scale(${s})`; inner.style.left = Math.max(0, (w - BW * s) / 2) + 'px'; inner.style.top = Math.max(0, (side - BW * s) / 2) + 'px';
   wrap.style.height = Math.max(side, BW * s) + 'px';
