@@ -367,6 +367,21 @@ async function playAnim(ev) {
     }));
     return;
   }
+  if (ev.t === 'asymswap') {
+    // la carte Génération de base s'envole, la carte asymétrique choisie prend sa place
+    const slot = anchor(`col:${ev.col}:${Math.max(0, ev.idx)}`); if (!slot) return;
+    const r = slot.getBoundingClientRect(), img = slot.tagName === 'IMG' ? slot : slot.querySelector('img'), w = r.width || 108;
+    const old = document.createElement('img'); old.src = img ? img.getAttribute('src') : cardSrc('G' + ev.col); old.className = 'flycard'; document.body.appendChild(old);
+    slot.style.visibility = 'hidden';
+    const nw = document.createElement('img'); nw.src = hdSrc(`img/cards/A${ev.id}-front.webp`); nw.className = 'flycard'; document.body.appendChild(nw);
+    const W = 250, cx = innerWidth / 2 - W / 2, cy = innerHeight / 2 - W * 477 / 303 / 2;
+    nw.style.left = cx + 'px'; nw.style.top = cy + 'px'; nw.style.width = W + 'px';
+    const a1 = nw.animate([{ transform: 'scale(.3) rotate(-12deg)', opacity: 0 }, { transform: 'scale(1) rotate(0deg)', opacity: 1 }], { duration: 450, easing: 'ease-out', fill: 'forwards' }).finished;
+    const a2 = old.animate([{ left: r.left + 'px', top: r.top + 'px', width: w + 'px', transform: 'rotate(0deg)', opacity: 1 }, { left: r.left - 60 + 'px', top: r.top - 40 + 'px', width: w * 1.1 + 'px', transform: 'rotate(-8deg)', opacity: 1, offset: .35 }, { left: innerWidth + 80 + 'px', top: r.top - 260 + 'px', width: w + 'px', transform: 'rotate(35deg)', opacity: 0 }], { duration: 900, easing: 'ease-in', fill: 'forwards' }).finished;
+    await Promise.all([a1, a2]); old.remove(); await sleep(450);
+    await nw.animate([{ left: cx + 'px', top: cy + 'px', width: W + 'px' }, { left: r.left + 'px', top: r.top + 'px', width: w + 'px' }], { duration: 650, easing: 'ease-in-out', fill: 'forwards' }).finished;
+    nw.remove(); return;
+  }
   if (ev.t === 'pause') { await sleep(ev.ms || 500); return; }
   if (ev.t === 'aaction') {
     const from = document.querySelector('[data-a="adeck"]'), to = document.querySelector('[data-a="aface"]'); if (!from || !to) return;

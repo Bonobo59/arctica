@@ -515,6 +515,7 @@ async function step0(G) {
       if (G.opts.asym && G.asymDeck && G.asymDeck.length) {
         const three = G.asymDeck.splice(0, 3);
         const id = await ask(G, { p, kind: 'asym', title: 'Générations asymétriques : choisissez 1 carte Génération parmi ces 3', cards: three.map(i => 'A' + i), targets: Object.fromEntries(three.map(i => ['asym:' + i, i])) });
+        await UI.anim(G, { t: 'asymswap', p, id, col: ASYM[id].col, idx: P.cols[ASYM[id].col].indexOf('G' + ASYM[id].col) });
         P.genId[ASYM[id].col] = id;
         log(G, `${pname(G, p)} prend une Génération ${ASYM[id].col === 'L' ? 'longue' : 'courte'} asymétrique (n°${id}).`);
       }
