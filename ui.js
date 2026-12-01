@@ -303,7 +303,8 @@ function renderPlayers() {
 // ---------- invite ----------
 function renderPrompt() {
   const el = $('#prompt');
-  const head = `<div class="status">Manche ${Math.min(G.round, 4)} · Tour ${Math.min(G.turn + 1, 5)}/5 · Meneur : ${esc(G.players[G.leader].name)}</div>`;
+  const head = `<div class="status"><span class="sfull">Manche ${Math.min(G.round, 4)} · Tour ${Math.min(G.turn + 1, 5)}/5 · Meneur : ${esc(G.players[G.leader].name)}</span><span class="sshort">Manche ${Math.min(G.round, 4)} · Tour ${Math.min(G.turn + 1, 5)}/5</span></div>`;
+  el.classList.toggle('tall', !!(G.over || (pending && pending.spec && pending.spec.cards)));
   if (G.over) {
     const rows = [...G.final].sort((a, b) => b.total - a.total || b.nCards - a.nCards).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(G.players[r.p].name)}</td><td>${r.base}</td><td>${r.rel}</td><td>${r.wheels}</td><td>${r.cards}</td><td><b>${r.total}</b></td></tr>`).join('');
     el.innerHTML = head + `<h3>Fin de partie</h3><table class="final"><tr><th></th><th>Joueur</th><th>Partie</th><th>Zone</th><th>Roues</th><th>Cartes</th><th>Total</th></tr>${rows}</table><button class="opt primary" id="goStats">📊 Statistiques détaillées</button>`;
@@ -311,7 +312,7 @@ function renderPrompt() {
     if (renderPrompt.statsFor !== G) { renderPrompt.statsFor = G; setTimeout(statsDialog, ANIM ? 900 : 0); }
     return;
   }
-  if (!pending) { el.innerHTML = head + '<div class="q muted">…</div>'; return; }
+  if (!pending) { el.innerHTML = `<div class="qrow">${head}<span class="q muted">…</span></div>`; return; }
   const s = pending.spec, P = s.p != null ? G.players[s.p] : null;
   if (pending.ai) { el.innerHTML = `<div class="qrow"><span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span><span class="aibadge">IA ${P.ai}</span><span class="q muted">réfléchit… <i>${s.title}</i></span>${head}</div>`; return; }
   if (pending.wait) { el.innerHTML = `<div class="qrow"><span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span><span class="aibadge wait">en ligne</span><span class="q muted">doit jouer… <i>${s.title}</i></span>${head}</div>`; return; }
@@ -670,13 +671,15 @@ function undo() {
   if (!abortPending()) { render(); mainLoop(); }
 }
 function startGame(opts) { if (NETG) netQuit(true); G = newGame(opts); save(); HIST = []; HISTH = []; viewP = 0; prevRot = null; prevStack = null; if (!abortPending()) mainLoop(); }
+// la piste de score autour du plateau est masquée : on ne garde que le disque intérieur (rayon CRAD)
+const CRAD = 722, CD = 2 * CRAD;
 function fitBoard() {
   if (MOB) return mobFit();
   const wrap = $('#boardWrap'), w = wrap.clientWidth, h = Math.max(420, window.innerHeight - ($('#promptbar').offsetHeight || 90) - 70);
-  const side = Math.min(w, h), s = side * 0.99 / BW * boardZoom;
+  const side = Math.min(w, h), s = side * 0.99 / CD * boardZoom, off = (BW - CD) / 2 * s;
   const inner = $('#boardInner');
-  inner.style.transform = `scale(${s})`; inner.style.left = Math.max(0, (w - BW * s) / 2) + 'px'; inner.style.top = Math.max(0, (side - BW * s) / 2) + 'px';
-  wrap.style.height = Math.max(side, BW * s) + 'px';
+  inner.style.transform = `scale(${s})`; inner.style.left = Math.max(0, (w - CD * s) / 2) - off + 'px'; inner.style.top = Math.max(0, (side - CD * s) / 2) - off + 'px';
+  wrap.style.height = Math.max(side, CD * s) + 'px';
 }
 window.addEventListener('resize', () => { mobCheck(); fitBoard(); });
 
@@ -694,8 +697,8 @@ function mobCheck() {
 }
 function mobApply(anim) {
   const wrap = $('#boardWrap'), inner = $('#boardInner'), w = wrap.clientWidth, s = MZ.base * MZ.z;
-  MZ.x = Math.min(0, Math.max(w - BW * s, MZ.x)); MZ.y = Math.min(0, Math.max(w - BW * s, MZ.y));
-  inner.style.left = inner.style.top = '0px';
+  MZ.x = MZ.y = 0; const off = (BW - CD) / 2 * s;
+  inner.style.left = inner.style.top = -off + 'px';
   inner.style.transition = anim ? 'transform .45s ease' : '';
   inner.style.transform = `translate(${MZ.x}px,${MZ.y}px) scale(${s})`;
   wrap.classList.toggle('zoomed', MZ.z > 1.01);
@@ -703,7 +706,7 @@ function mobApply(anim) {
 function mobFit() {
   const wrap = $('#boardWrap'), top = $('#promptbar').offsetHeight || 0;
   const w = Math.max(280, Math.min(document.documentElement.clientWidth, innerHeight - top - 8));
-  wrap.style.width = w + 'px'; wrap.style.height = w + 'px'; MZ.base = w / BW; mobApply();
+  wrap.style.width = w + 'px'; wrap.style.height = w + 'px'; MZ.base = w / CD; mobApply();
   document.documentElement.style.setProperty('--mtop', ($('#promptbar').offsetHeight || 0) + 'px');
 }
 function mobZoomTo(bx, by, z, anim) { const w = $('#boardWrap').clientWidth; MZ.z = Math.max(1, Math.min(4, z)); const s = MZ.base * MZ.z; MZ.x = w / 2 - bx * s; MZ.y = w / 2 - by * s; mobApply(anim); }
