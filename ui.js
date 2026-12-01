@@ -211,7 +211,7 @@ function renderMaj() {
     return `<div class="majbox ${MAJ_POS[r]} r-${r}" data-maj="${r}" title="${esc(`Majorité ${REGION_FR[r]} en fin de manche ${R}` + (order.length ? ' — ' + order.map(q => `${G.players[q].name} : ${cnt[q]} jeton(s) → ${pts[q]} PB`).join(', ') : ''))}">
       <img class="mreg" src="img/maj_${r}.webp" alt="${REGION_FR[r]}">
       ${cols.map((c, k) => `<span class="mcol"><span class="pvb sm ${c.tie ? 'tie' : ''}" data-a="majpv:${r}:${k}"><b>${c.v}</b></span>${c.q != null ? blankToken(G.players[c.q].color, cnt[c.q], 26) : '<span class="mslot"></span>'}</span>`).join('')}</div>`;
-  }).join('') + (isSolo(G) ? `<div class="abox bl" title="Cartes Action de l'Automa"><span class="adeck" data-a="adeck"><img src="img/cards/AC-back.webp" alt=""><b>${G.adeck.length}</b></span>${G.acard != null ? `<img class="zoomable aface" data-a="aface" src="img/cards/AC${G.acard + 1}.webp" data-tip="${esc(acardTip(G.acard))}" alt="">` : '<span class="aface empty" data-a="aface"></span>'}<img class="zoomable aaide" src="img/cards/AC-aide.webp" data-tip="Aide de jeu de l'Automa" alt=""></div>` : '');
+  }).join('') + (isSolo(G) ? `<div class="abox bl" title="Carte Action de l'Automa">${G.acard != null ? `<img class="zoomable aface" data-a="aface" src="img/cards/AC${G.acard + 1}.webp" data-tip="${esc(acardTip(G.acard))}" alt="">` : '<span class="aface empty" data-a="aface"></span>'}</div>` : '');
 }
 function blankToken(color, n, size = 46) {
   const cell = 1234 / 5, s = size / cell, col = PLAYER_COLORS[color].row + 1;
@@ -342,7 +342,7 @@ async function playAnim(ev) {
   const root = ev.p != null ? document.querySelector(`.pb[data-p="${ev.p}"]`) : null;
   const q = sel => (root && root.querySelector(sel)) || document.querySelector(sel);
   const anchor = key => (root && (root.querySelector(`[data-a="${key}"]`) || root.querySelector(`[data-k="${key}"]`))) || document.querySelector(`[data-a="${key}"]`) || document.querySelector(`[data-k="${key}"]`);
-  if (root && ['wheel', 'card', 'cardback', 'draw', 'flora'].includes(ev.t)) {
+  if (root && !isSolo(G) && ['wheel', 'card', 'cardback', 'draw', 'flora'].includes(ev.t)) {
     const r = root.getBoundingClientRect();
     if (r.top > innerHeight - 160 || r.bottom < 160) { root.scrollIntoView({ block: ev.p === mySeat() ? 'nearest' : 'start' }); await sleep(120); }
     if (ev.p !== mySeat()) { clearTimeout(playAnim.back); playAnim.back = setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 700); }
@@ -384,8 +384,8 @@ async function playAnim(ev) {
   }
   if (ev.t === 'pause') { await sleep(ev.ms || 500); return; }
   if (ev.t === 'aaction') {
-    const from = document.querySelector('[data-a="adeck"]'), to = document.querySelector('[data-a="aface"]'); if (!from || !to) return;
-    const ra = from.getBoundingClientRect(), rb = to.getBoundingClientRect();
+    const to = document.querySelector('[data-a="aface"]'); if (!to) return;
+    const rb = to.getBoundingClientRect(), ra = { left: -140, top: rb.top - 60, width: rb.width };
     const f = document.createElement('img'); f.src = 'img/cards/AC-back.webp'; f.className = 'flycard'; document.body.appendChild(f);
     await f.animate([{ left: ra.left + 'px', top: ra.top + 'px', width: ra.width + 'px' }, { left: rb.left + 'px', top: rb.top + 'px', width: rb.width + 'px' }], { duration: 380, easing: 'ease-out', fill: 'forwards' }).finished;
     await f.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 120, fill: 'forwards' }).finished;
