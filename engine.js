@@ -150,6 +150,7 @@ async function drawCards(G, p, n) {
     if (!G.deck.length) { if (!G.discard.length) break; G.deck = shuffle(G, G.discard); G.discard = []; log(G, 'La défausse est mélangée pour reformer la pioche.'); }
     await UI.anim(G, { t: 'draw', p, id: G.deck[G.deck.length - 1] });
     P.hand.push(G.deck.pop()); got++; ST(G, p).drawn++;
+    if (!G._sim && UI.hidden) UI.hidden(G, p); // information cachée révélée : plus d'annulation possible
   }
   if (got) log(G, `${pname(G, p)} pioche ${got} carte${got > 1 ? 's' : ''}${got < n ? ' (limite de 10)' : ''}.`);
   return got;
@@ -227,7 +228,7 @@ async function runEffects0(G, p, effs, ctx) {
       case 'wheel': await clickWheels(G, p, e.n); break;
       case 'flora': { let k = 0; for (let i = 0; i < e.n; i++) { const w = P.wheels.L, j = w.findIndex((x, q) => q >= 1 && !x); if (j > 0 && G.flora > 0) await UI.anim(G, { t: 'flora', p, slot: `wslot:L:${j}` }); if (addFlora(G, p)) k++; } log(G, `${pname(G, p)} place ${k} flore${k < e.n ? ` (sur ${e.n})` : ''}.`); break; }
       case 'draw': await drawCards(G, p, e.n); break;
-      case 'bp': gainBP(G, p, e.n); break;
+      case 'bp': if (e.n > 0) await UI.anim(G, { t: 'pvgain', p, n: e.n, from: ctx.from }); gainBP(G, p, e.n); break;
       case 'mig': await doMigration(G, p, e.n); break;
       case 'act': await activateColumn(G, p, e.col, ctx); break;
       case 'rep': {
@@ -244,13 +245,13 @@ async function runEffects0(G, p, effs, ctx) {
       case 'payCards':
         if (P.hand.length < e.n || !(await yesNo(G, p, `Défausser ${e.n} carte${e.n > 1 ? 's' : ''} pour : ${ctx.rest || 'la suite'} ?`))) { log(G, `${pname(G, p)} ne paie pas : effets suivants ignorés.`); return; }
         await discardCards(G, p, await chooseCards(G, p, e.n, `Choisissez ${e.n} carte(s) à défausser`)); break;
-      case 'bpPer': { let v = e.n * badgeCount(G, p, e.badge); if (e.max) v = Math.min(v, e.max); gainBP(G, p, v, `badges ${GROUP_FR[e.badge]}`); break; }
+      case 'bpPer': { let v = e.n * badgeCount(G, p, e.badge); if (e.max) v = Math.min(v, e.max); if (v > 0) await UI.anim(G, { t: 'pvgain', p, n: v, from: ctx.from }); gainBP(G, p, v, `badges ${GROUP_FR[e.badge]}`); break; }
       case 'drawPer': { let v = e.n * badgeCount(G, p, e.badge); if (e.max) v = Math.min(v, e.max); await drawCards(G, p, v); break; }
       case 'six': {
         const t = ctx.ringToken;
         if (t && P.hand.length && await yesNo(G, p, 'Banquise 6 : défausser 1 carte pour ramener ce jeton dans votre zone de libération et gagner 3 PB ?')) {
           await discardCards(G, p, await chooseCards(G, p, 1, 'Carte à défausser'));
-          const arr = G.ring.tokens[t.sec]; arr.splice(arr.indexOf(t.tok), 1); P.release[t.tok.g]++; ST(G, p).six++; gainBP(G, p, 3, 'banquise 6');
+          const arr = G.ring.tokens[t.sec]; arr.splice(arr.indexOf(t.tok), 1); P.release[t.tok.g]++; ST(G, p).six++; await UI.anim(G, { t: 'pvgain', p, n: 3, from: 'ring:' + t.sec }); gainBP(G, p, 3, 'banquise 6');
         }
         break;
       }
@@ -312,7 +313,7 @@ async function activateColumn(G, p, col, ctx = {}) {
   const ref = c.shift(); c.push(ref); ST(G, p).ability++;
   log(G, `${pname(G, p)} active l'habileté de ${cardLabel(ref)}.`);
   const effs = typeof ref === 'number' ? CARD[ref].ability : genEffects(G, p, col, 'ability');
-  await runEffects(G, p, effs, { depth: ctx.depth, card: typeof ref === 'number' ? ref : null, inSymb: ctx.inSymb, src: 'ability' });
+  await runEffects(G, p, effs, { depth: ctx.depth, card: typeof ref === 'number' ? ref : null, inSymb: ctx.inSymb, src: 'ability', from: `col:${col}:${c.length - 1}` });
 }
 async function reproduceColumn(G, p, col, ctx = {}) {
   const P = G.players[p], c = P.cols[col]; if (!c.length) return;
@@ -362,7 +363,7 @@ async function doMigration(G, p, n) {
     G.ring.tokens[sec].splice(i, 1); G.ring.tokens[dest].push(tok); 
     log(G, `${pname(G, p)} migre un ${GROUP_FR[tok.g]} vers ${G.ring.ice[dest] != null ? 'la banquise ' + G.ring.ice[dest] : 'une zone de fonte'}.`);
     ST(G, p).migrations++;
-    await runEffects(G, p, bonusToEffects(ringBonus(G, dest)), { ringToken: { sec: dest, tok }, src: 'migration' });
+    await runEffects(G, p, bonusToEffects(ringBonus(G, dest)), { ringToken: { sec: dest, tok }, src: 'migration', from: 'ring:' + dest });
   }
 }
 
@@ -430,7 +431,7 @@ async function useSixth(G, p) {
   const regs = REGIONS.filter(r => G.evPiles[r].length);
   const r = await ask(G, { p, title: 'Sixième sens : cliquez la région dont vous voulez connaître le prochain événement', targets: Object.fromEntries(regs.map(x => ['region:' + x, x])), options: regs.map(x => ({ v: x, label: REGION_FR[x] })), regions: regs });
   const k = G.evPiles[r][0];
-  P.sixth = false; P.sixthSeen = { r, k };
+  P.sixth = false; P.sixthSeen = { r, k }; if (!G._sim && UI.hidden) UI.hidden(G, p);
   log(G, `${pname(G, p)} utilise son jeton Sixième sens (${REGION_FR[r]}).`);
   await UI.anim(G, { t: 'sixth', p, r, k });
 }
@@ -613,6 +614,7 @@ async function step0(G) {
       if (!a) { log(G, `${pname(G, p)} pioche 1 carte.`); await drawCards(G, p, 1); }
       else if (!(await doAction(G, p, a))) log(G, `${pname(G, p)} ne fait pas ${ACTION_FR[a]}.`);
     }
+    if (!G._sim && UI.confirmTurn) await UI.confirmTurn(G, p);
     G.step++;
     if (G.step >= n) {
       G.turn++; const last = G.leader; G.leader = (G.leader + 1) % n; G.lastLeader = last;
@@ -623,6 +625,8 @@ async function step0(G) {
   if (G.phase === 'end') return endRoundStep(G);
 }
 
+// secteur de la prochaine tuile banquise qui fondra (1, puis 2, puis 3)
+function nextMeltSec(G) { for (const v of [1, 2, 3]) { const s = G.ring.ice.indexOf(v); if (s >= 0) return s; } return -1; }
 const END_STEPS = ['melt', 'majority', 'collapse', 'endangered', 'events', 'prepare'];
 async function endRoundStep(G) {
   const R = G.round, cfg = END_ROUND[R], n = G.players.length;
@@ -636,6 +640,7 @@ async function endRoundStep(G) {
         for (const t of G.ring.tokens[sec]) G.players[t.p].supply[t.g]++;
         if (G.ring.tokens[sec].length) log(G, `${G.ring.tokens[sec].length} jeton(s) disparaissent avec la banquise.`);
         G.ring.tokens[sec] = []; G.ring.ice[sec] = null; log(G, `— Fin de manche ${R} — La banquise ${cfg.melt} fond.`);
+        const nm = nextMeltSec(G); if (nm >= 0) await UI.anim(G, { t: 'floemove', from: sec, to: nm });
       }
     } else log(G, `— Fin de manche ${R} —`);
     G.step++; return;

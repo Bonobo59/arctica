@@ -241,7 +241,7 @@ async function openGame2(gid) {
   N.G = G; Object.defineProperty(G, '_net', { value: N, enumerable: false });
   N.unsub.push(NET.db.on(GP(gid) + '/mv', v => netMoves(N, v || {})));
   N.unsub.push(NET.db.on(GP(gid) + '/meta', x => { if (x) N.meta = x; }));
-  N.here = {}; N.unsub.push(NET.db.on(GP(gid) + '/here', x => { N.here = x || {}; }));
+  N.here = {}; N.unsub.push(NET.db.on(GP(gid) + '/here', x => { N.here = x || {}; N.hereOk = true; }));
   const beat = () => { if (NETG === N) NET.db.set(GP(gid) + '/here/' + N.me, Date.now()); };
   if (N.mySeat >= 0) { beat(); const t = setInterval(beat, 8000); N.unsub.push(() => { clearInterval(t); NET.db.remove(GP(gid) + '/here/' + N.me); }); }
   presence('game'); document.body.classList.add('online');
@@ -298,7 +298,7 @@ function netAsk(spec) {
   });
 }
 function isDriver(N) {
-  if (N.mySeat < 0) return false;
+  if (N.mySeat < 0 || !N.hereOk) return false; // on attend de savoir qui est connecté avant de faire jouer les IA
   const now = Date.now(), live = N.meta.seats.filter(s => s && s !== 'ai' && (s === N.me || now - ((N.here || {})[s] || 0) < 20000));
   return live[0] === N.me;
 }

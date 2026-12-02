@@ -1,6 +1,6 @@
 // ARCTICA – interface : rendu plateau / joueurs, invites, animations, annulation, sauvegarde
 'use strict';
-let HISTH = [], G = null, HIST = [], pending = null, viewP = 0, multiSel = [], boardZoom = 1;
+let UNDO_FLOOR = 0, HISTH = [], G = null, HIST = [], pending = null, viewP = 0, multiSel = [], boardZoom = 1;
 let ANIM = true, prevRot = null, prevStack = null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -36,6 +36,15 @@ const UI = {
         }, ANIM ? AI_DELAY : 30);
       }
     });
+  },
+  // un joueur humain a vu une information cachée (pioche, Sixième sens) : on ne peut plus revenir avant
+  hidden(Gs, p) { if (Gs !== G || NETG) return; const P = G.players[p]; if (P.ai || P.automa) return; UNDO_FLOOR = HIST.length; },
+  // fin du tour d'un humain : valider, ou annuler pour le rejouer (impossible s'il a pioché)
+  async confirmTurn(Gs, p) {
+    if (Gs !== G || NETG) return; const P = G.players[p]; if (P.ai || P.automa) return;
+    if (HIST.length - 1 < UNDO_FLOOR) return;
+    const v = await UI.ask(G, { p, title: 'Fin de votre tour : validez-le, ou annulez pour le rejouer', options: [{ v: 'ok', label: '✔ Valider le tour', primary: true }, { v: 'undo', label: '↶ Annuler mon tour' }] });
+    if (v === 'undo') { G = JSON.parse(HIST[HIST.length - 1]); prevRot = null; prevStack = null; throw new UndoSignal(); }
   },
   async anim(Gs, ev) { if (!ANIM || Gs !== G || (NETG && NETG.catchup)) return; try { await playAnim(ev); } catch (e) { console.warn(e); } }
 };
@@ -98,6 +107,11 @@ function hullPath(pts, pad) {
   return 'M' + E.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z';
 }
 function renderBoard2() { renderBoard(); }
+// position du jeton banquise sur une tuile (bout droit de la tuile, coordonnées plateau)
+function floePos(s) {
+  const r = REGIONS[s >> 1], c = REGION_ANGLE[r] + (s % 2 ? 34 : -34), t = (c - 90) * Math.PI / 180, x = BC + 381 * Math.cos(t), y = BC + 381 * Math.sin(t);
+  const a = c * Math.PI / 180, lx = 80, ly = 58; return [x + lx * Math.cos(a) - ly * Math.sin(a), y + lx * Math.sin(a) + ly * Math.cos(a)];
+}
 function renderBoard() {
   const M = buildMap(G);
   let h = '';
@@ -124,6 +138,7 @@ function renderBoard() {
       h += `<div class="icetile ${tgt('ring:' + s) ? 'tgt' : ''}" style="left:${x - iceW / 2}px;top:${y}px;width:${iceW}px;height:${iceH}px;transform:rotate(${c}deg);background-size:${937 * sx}px ${455 * sy}px;background-position:-${(k % 2) * 468 * sx}px -${Math.floor(k / 2) * 152 * sy}px" title="Banquise ${ice} : ${esc(bonusText([ICE_BONUS[ice]]))}"></div>`;
     }
     const tt = tgt('ring:' + s);
+    if (s === nextMeltSec(G)) { const [fx, fy] = floePos(s); h += `<img class="icefloe" data-a="icefloe" src="img/icefloe.webp" style="left:${fx - 32}px;top:${fy - 29}px;transform:rotate(${c}deg)" title="Jeton banquise : cette tuile fondra à la fin de la manche">`; }
     h += `<div class="ringzone ${tt ? (ice != null ? 'tgt onice' : 'tgt') : ''}" data-k="ring:${s}" data-a="ring:${s}" style="left:${x - 150}px;top:${y}px;transform:rotate(${c}deg)" title="${ice != null ? 'Banquise ' + ice : 'Zone de fonte'} : ${esc(bonusText(ringBonus(G, s)))}"></div>`;
   }
   // plateau d'action
@@ -328,7 +343,8 @@ function render() {
   if (!G) return;
   renderBoard(); renderMaj(); renderPlayers(); renderPrompt(); renderLog();
   if (MOB) mobAfter();
-  $('#undo').disabled = HIST.length < 1;
+  $('#undo').disabled = HIST.length < 1 || HIST.length - 1 < UNDO_FLOOR;
+  $('#undo').title = HIST.length - 1 < UNDO_FLOOR ? 'Impossible d\u2019annuler : une carte a été piochée (ou un événement regardé)' : 'Annuler mon tour';
 }
 
 // ---------- animations ----------
@@ -506,6 +522,23 @@ async function playAnim(ev) {
     }
     f.remove(); return;
   }
+  if (ev.t === 'pvgain') {
+    // gain de PV : logo PV qui part de l'origine (tuile, carte…) vers le score du joueur
+    const to = document.querySelector(`[data-a="pv:${ev.p}"]`); if (!to) return;
+    const fe = (ev.from && anchor(ev.from)) || document.querySelector(`.pb[data-p="${ev.p}"]`) || to;
+    const c = center(fe); fe.animate && fe.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.5) drop-shadow(0 0 10px #ffd54f)' }, { filter: 'brightness(1)' }], { duration: 500 });
+    await flyToken(`<span class="pvb"><b>+${ev.n}</b></span>`, c, center(to), 750);
+    to.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 350 });
+    return;
+  }
+  if (ev.t === 'floemove') {
+    const el = document.querySelector('[data-a="icefloe"]'), inner = $('#boardInner'); if (!el || !inner) return;
+    const ir = inner.getBoundingClientRect(), k = ir.width / BW, [bx, by] = floePos(ev.to), r = el.getBoundingClientRect();
+    const tx = ir.left + bx * k - r.width / 2, ty = ir.top + by * k - r.height / 2;
+    const f = el.cloneNode(); f.style.cssText = `position:fixed;z-index:180;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;transform:none`; document.body.appendChild(f); el.style.visibility = 'hidden';
+    await f.animate([{ left: r.left + 'px', top: r.top + 'px' }, { left: (r.left + tx) / 2 + 'px', top: Math.min(r.top, ty) - 80 + 'px', offset: .5 }, { left: tx + 'px', top: ty + 'px' }], { duration: 1100, easing: 'ease-in-out', fill: 'forwards' }).finished;
+    await sleep(150); f.remove(); return;
+  }
   if (ev.t === 'paycards') {
     // les cartes payées quittent la main et filent vers la défausse
     const els = ev.ids.map(id => anchor('hand:' + id)).filter(Boolean);
@@ -662,20 +695,21 @@ async function mainLoop() {
 }
 function abortPending() { if (pending) { const rj = pending.reject; pending = null; rj(new UndoSignal()); return true; } return false; }
 function undo() {
-  if (!HIST.length) return;
+  if (!HIST.length || HIST.length - 1 < UNDO_FLOOR) return;
   const cur = JSON.stringify(G);
+  if (cur === HIST[HIST.length - 1] && HIST.length - 2 < UNDO_FLOOR) return;
   if (cur === HIST[HIST.length - 1] && HIST.length > 1) { HIST.pop(); HISTH.length = HIST.length; }
   // contre l'IA : revenir jusqu'à la dernière décision d'un humain
-  if (G.players.some(P => P.ai)) while (HIST.length > 1 && HISTH[HIST.length - 1] === false) { HIST.pop(); HISTH.length = HIST.length; }
+  if (G.players.some(P => P.ai)) while (HIST.length > 1 && HIST.length - 2 >= UNDO_FLOOR && HISTH[HIST.length - 1] === false) { HIST.pop(); HISTH.length = HIST.length; }
   G = JSON.parse(HIST[HIST.length - 1]); prevRot = null; prevStack = null;
   if (!abortPending()) { render(); mainLoop(); }
 }
-function startGame(opts) { if (NETG) netQuit(true); G = newGame(opts); save(); HIST = []; HISTH = []; viewP = 0; prevRot = null; prevStack = null; if (!abortPending()) mainLoop(); }
+function startGame(opts) { if (NETG) netQuit(true); G = newGame(opts); save(); HIST = []; HISTH = []; UNDO_FLOOR = 0; viewP = 0; prevRot = null; prevStack = null; if (!abortPending()) mainLoop(); }
 // la piste de score autour du plateau est masquée : on ne garde que le disque intérieur (rayon CRAD)
 const CRAD = 722, CD = 2 * CRAD;
 function fitBoard() {
   if (MOB) return mobFit();
-  const wrap = $('#boardWrap'), w = wrap.clientWidth, h = Math.max(420, window.innerHeight - ($('#promptbar').offsetHeight || 90) - 70);
+  const wrap = $('#boardWrap'), w = wrap.clientWidth, h = Math.max(420, window.innerHeight - ($('header').offsetHeight || 46) - Math.max(100, $('#promptbar').offsetHeight || 0) - 18);
   const side = Math.min(w, h), s = side * 0.99 / CD * boardZoom, off = (BW - CD) / 2 * s;
   const inner = $('#boardInner');
   inner.style.transform = `scale(${s})`; inner.style.left = Math.max(0, (w - CD * s) / 2) - off + 'px'; inner.style.top = Math.max(0, (side - CD * s) / 2) - off + 'px';
@@ -810,7 +844,7 @@ function renderHome() {
   $('#optAdv').onchange = e => { if (!e.target.checked) $('#optAsym').checked = false; };
   if ($('#goResume')) $('#goResume').onclick = () => {
     if (G && !G.over) { showHome(false); return; }
-    const o = savedGame(); G = o.G; HIST = o.HIST || []; HISTH = []; prevRot = null; prevStack = null; showHome(false); if (!abortPending()) mainLoop();
+    const o = savedGame(); G = o.G; HIST = o.HIST || []; HISTH = []; UNDO_FLOOR = HIST.length; prevRot = null; prevStack = null; showHome(false); if (!abortPending()) mainLoop();
   };
   $('#goOnline').onclick = () => netStart();
   $('#goCards').onclick = () => catalog();

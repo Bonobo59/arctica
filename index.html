@@ -352,7 +352,7 @@
   .majbox .btok b { font-size:12px; }
   .majbox .mcol { gap:1px; }
   .majbox.tl { left:0; top:0; } .majbox.tr { right:0; top:0; } .majbox.br { right:0; bottom:0; } .abox.bl { left:0; bottom:0; }
-  .rmask { background:rgba(63,191,90,.28); pointer-events:none; z-index:3; -webkit-mask-size:100% 100%; mask-size:100% 100%; -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat; }
+  .rmask { background:rgba(63,191,90,.28); pointer-events:none; -webkit-mask-size:100% 100%; mask-size:100% 100%; -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat; }
   .rmaskwrap { }
   .rmask.maj { background:rgba(63,191,90,.32); animation:mfade .5s ease-out; }
   .rmask.ev, .rmask.six { background:rgba(220,30,30,.32); animation:mfade .5s ease-out; }
@@ -435,6 +435,7 @@
   body.mob #prompt:not(.tall) .opt { flex:0 0 auto !important; min-height:0; height:30px; padding:3px 9px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; flex-direction:row !important; }
   body.mob #prompt:not(.tall) .opt.box .icos img { height:20px; }
   body.mob .sfull { display:none; } body.mob .sshort { display:inline; }
+  .icefloe { position:absolute; width:64px; height:58px; pointer-events:auto; filter:drop-shadow(0 2px 3px #0008); }
 </style>
 </head>
 <body>
