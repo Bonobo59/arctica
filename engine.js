@@ -202,7 +202,17 @@ function tokensOnBoard(G, p, g) {
 
 // ---------- interaction ----------
 // ask(G, spec) -> Promise(valeur). Fourni par l'UI (window.UI.ask)
-async function ask(G, spec) { return G._sim ? G._sim(spec) : UI.ask(G, spec); }
+async function ask(G, spec) {
+  // tour simultané : on rejoue d'abord les réponses préparées par le joueur ; si l'une n'est plus valable, on lui redemande
+  const F = G._feed;
+  if (F && spec.p === F.p) { while (F.q.length) { const v = F.q.shift(); if (validAns(spec, v)) { if (typeof AI !== 'undefined' && !G._sim) AI.record(v); return v; } F.q.length = 0; } }
+  return G._sim ? G._sim(spec) : UI.ask(G, spec);
+}
+function validAns(spec, v) {
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), T = Object.values(spec.targets || {}).map(t => t && typeof t === 'object' && !Array.isArray(t) && 'v' in t ? t.v : t);
+  if (spec.multi) return Array.isArray(v) && v.length === spec.multi && new Set(v.map(x => JSON.stringify(x))).size === v.length && v.every(x => T.some(t => eq(t, x)));
+  return T.some(t => eq(t, v)) || (spec.options || []).some(o => !o.disabled && eq(o.v, v));
+}
 async function yesNo(G, p, title, yes = 'Oui', no = 'Non') { return (await ask(G, { p, title, options: [{ v: 1, label: yes }, { v: 0, label: no }] })) === 1; }
 async function chooseCards(G, p, n, title, exclude = []) {
   const P = G.players[p], pool = P.hand.filter(x => !exclude.includes(x));
@@ -590,31 +600,18 @@ async function step0(G) {
     log(G, `${pname(G, p)} (meneur) : ${ACTION_FR[G.avail[0]]} + ${ACTION_FR[G.avail[1]]}.`);
     G.phase = 'act'; G.step = 0; return;
   }
+  if (G.phase === 'specact') { G.deck = G.sim.sub[G.specP]; await actTurn(G, G.specP, G.specLeader); G.sim.sub[G.specP] = G.deck; G.deck = []; G.phase = 'specdone'; return; }
+  if (G.phase === 'specdone') return;
   if (G.phase === 'act') {
     let p = (G.leader + G.step) % n, isLeader = G.step === 0;
     if (isSolo(G)) { // l'Automa agit toujours en premier
       if (G.step === 0) { await automaActStep(G, G.leader === HUMAN); G.step = 1; return; }
       p = HUMAN; isLeader = G.leader === HUMAN;
     }
-    if (isLeader) {
-      const rest = [...G.avail];
-      while (rest.length) {
-        const okA = rest.map(a => canDoAction(G, p, a));
-        if (!okA.some(Boolean)) { for (const a of rest) log(G, `${pname(G, p)} ne peut pas faire ${ACTION_FR[a]}.`); break; }
-        let i;
-        if (rest.length === 2 && okA[0] && okA[1]) i = await ask(G, { p, title: 'Meneur : cliquez l\'action à faire en premier', boxes: true, options: rest.map((a, k) => ({ v: k, label: ACTION_FR[a], icons: [a] })) });
-        else if (rest.length === 2) { i = okA[0] ? 0 : 1; await ask(G, { p, title: 'Meneur : une seule action est possible', boxes: true, options: rest.map((a, k) => ({ v: k, label: ACTION_FR[a], icons: [a], disabled: !okA[k] })) }); }
-        else { i = 0; await ask(G, { p, title: 'Meneur : il reste cette action', boxes: true, options: [{ v: 0, label: ACTION_FR[rest[0]], icons: [rest[0]] }] }); }
-        const act = rest.splice(i, 1)[0];
-        if (!(await doAction(G, p, act))) log(G, `${pname(G, p)} ne fait pas ${ACTION_FR[act]}.`);
-      }
-    } else {
-      const opts = [...new Set(G.avail)].map(a => ({ v: a, label: ACTION_FR[a], icons: [a], disabled: !canDoAction(G, p, a) }));
-      const a = await ask(G, { p, title: 'Choisissez une des actions du meneur, ou piochez 1 carte', boxes: true, options: [...opts, { v: null, label: 'Piocher 1 carte', icons: ['draw1'] }] });
-      if (!a) { log(G, `${pname(G, p)} pioche 1 carte.`); await drawCards(G, p, 1); }
-      else if (!(await doAction(G, p, a))) log(G, `${pname(G, p)} ne fait pas ${ACTION_FR[a]}.`);
-    }
-    if (!G._sim && UI.confirmTurn) await UI.confirmTurn(G, p);
+    if (!isSolo(G) && G.step === 0 && G.opts.simul && n >= 2 && !G.avail.includes('colony')) {
+      const order = [...Array(n).keys()].map(i => (G.leader + i) % n);
+      await simulTurn(G, order); G.step = n - 1;
+    } else await actTurn(G, p, isLeader);
     G.step++;
     if (G.step >= n) {
       G.turn++; const last = G.leader; G.leader = (G.leader + 1) % n; G.lastLeader = last;
@@ -625,6 +622,47 @@ async function step0(G) {
   if (G.phase === 'end') return endRoundStep(G);
 }
 
+// tour d'un joueur pendant la phase d'actions (meneur : ses 2 actions ; autres : une action du meneur ou piocher)
+async function actTurn(G, p, isLeader) {
+  if (isLeader) {
+    const rest = [...G.avail];
+    while (rest.length) {
+      const okA = rest.map(a => canDoAction(G, p, a));
+      if (!okA.some(Boolean)) { for (const a of rest) log(G, `${pname(G, p)} ne peut pas faire ${ACTION_FR[a]}.`); break; }
+      let i;
+      if (rest.length === 2 && okA[0] && okA[1]) i = await ask(G, { p, title: 'Meneur : cliquez l\'action à faire en premier', boxes: true, options: rest.map((a, k) => ({ v: k, label: ACTION_FR[a], icons: [a] })) });
+      else if (rest.length === 2) { i = okA[0] ? 0 : 1; await ask(G, { p, title: 'Meneur : une seule action est possible', boxes: true, options: rest.map((a, k) => ({ v: k, label: ACTION_FR[a], icons: [a], disabled: !okA[k] })) }); }
+      else { i = 0; await ask(G, { p, title: 'Meneur : il reste cette action', boxes: true, options: [{ v: 0, label: ACTION_FR[rest[0]], icons: [rest[0]] }] }); }
+      const act = rest.splice(i, 1)[0];
+      if (!(await doAction(G, p, act))) log(G, `${pname(G, p)} ne fait pas ${ACTION_FR[act]}.`);
+    }
+  } else {
+    const opts = [...new Set(G.avail)].map(a => ({ v: a, label: ACTION_FR[a], icons: [a], disabled: !canDoAction(G, p, a) }));
+    const a = await ask(G, { p, title: 'Choisissez une des actions du meneur, ou piochez 1 carte', boxes: true, options: [...opts, { v: null, label: 'Piocher 1 carte', icons: ['draw1'] }] });
+    if (!a) { log(G, `${pname(G, p)} pioche 1 carte.`); await drawCards(G, p, 1); }
+    else if (!(await doAction(G, p, a))) log(G, `${pname(G, p)} ne fait pas ${ACTION_FR[a]}.`);
+  }
+  if (!G._sim && UI.confirmTurn) await UI.confirmTurn(G, p);
+}
+// ---------- tour simultané (en ligne, sans Colonisation) ----------
+// chaque joueur prépare son tour sur son appareil, sur une copie de la partie ; la pioche est distribuée à l'avance
+// entre les joueurs pour que les cartes de l'un ne dépendent pas de l'autre. Puis on résout dans l'ordre normal.
+async function simulTurn(G, order) {
+  const sub = {}; order.forEach(p => sub[p] = []);
+  for (let k = 0; k < 12 * order.length && G.deck.length; k++) sub[order[k % order.length]].push(G.deck.pop());
+  order.forEach(p => sub[p].reverse());
+  G.sim = { sub, key: `${G.round}-${G.turn}`, order };
+  const feeds = (!G._sim && UI.simulCollect) ? await UI.simulCollect(G, order) : null;
+  for (const p of order) {
+    const deck0 = G.deck; G.deck = G.sim.sub[p];
+    Object.defineProperty(G, '_feed', { configurable: true, writable: true, enumerable: false, value: feeds && feeds[p] ? { p, q: feeds[p].slice() } : null });
+    Object.defineProperty(G, '_simP', { configurable: true, writable: true, enumerable: false, value: p });
+    try { await actTurn(G, p, p === order[0]); }
+    finally { G.sim.sub[p] = G.deck; G.deck = deck0; G._feed = null; G._simP = null; }
+  }
+  for (const p of [...order].reverse()) G.deck.push(...G.sim.sub[p]);
+  delete G.sim;
+}
 // secteur de la prochaine tuile banquise qui fondra (1, puis 2, puis 3)
 function nextMeltSec(G) { for (const v of [1, 2, 3]) { const s = G.ring.ice.indexOf(v); if (s >= 0) return s; } return -1; }
 const END_STEPS = ['melt', 'majority', 'collapse', 'endangered', 'events', 'prepare'];

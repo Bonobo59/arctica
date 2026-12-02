@@ -46,7 +46,8 @@ const UI = {
     const v = await UI.ask(G, { p, title: 'Fin de votre tour : validez-le, ou annulez pour le rejouer', options: [{ v: 'ok', label: '✔ Valider le tour', primary: true }, { v: 'undo', label: '↶ Annuler mon tour' }] });
     if (v === 'undo') { G = JSON.parse(HIST[HIST.length - 1]); prevRot = null; prevStack = null; throw new UndoSignal(); }
   },
-  async anim(Gs, ev) { if (!ANIM || Gs !== G || (NETG && NETG.catchup)) return; try { await playAnim(ev); } catch (e) { console.warn(e); } }
+  simulCollect(Gs, order) { return typeof netSimulCollect === 'function' ? netSimulCollect(Gs, order) : null; },
+  async anim(Gs, ev) { if (!ANIM || Gs !== G || (NETG && NETG.catchup)) return; if (NETG && Gs._simP != null && NETG.meta.seats[Gs._simP] === NETG.me) return; try { await playAnim(ev); } catch (e) { console.warn(e); } }
 };
 function answer(v) { if (!pending) return; if (pending.net) return netAnswer(v); const r = pending.resolve; pending = null; AI.record(v); r(v); }
 const AI_DELAY = 550;
@@ -330,6 +331,7 @@ function renderPrompt() {
   if (!pending) { el.innerHTML = `<div class="qrow">${head}<span class="q muted">…</span></div>`; return; }
   const s = pending.spec, P = s.p != null ? G.players[s.p] : null;
   if (pending.ai) { el.innerHTML = `<div class="qrow"><span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span><span class="aibadge">IA ${P.ai}</span><span class="q muted">réfléchit… <i>${s.title}</i></span>${head}</div>`; return; }
+  if (pending.wait && !P) { el.innerHTML = `<div class="qrow"><span class="q muted"><i>${s.title}</i></span>${head}</div>`; return; }
   if (pending.wait) { el.innerHTML = `<div class="qrow"><span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span><span class="aibadge wait">en ligne</span><span class="q muted">doit jouer… <i>${s.title}</i></span>${head}</div>`; return; }
   let h = `<div class="qrow"><span class="who" style="--pc:${P ? PLAYER_COLORS[P.color].css : '#555'}">${P ? esc(P.name) : ''}</span>${(s.icons || []).map(a => `<img class="qicon" src="img/act_${a}.webp" alt="">`).join('')}<span class="q">${s.title}</span>${head}</div>`;
   if (s.cards) h += `<div class="qcards">${s.cards.map(r => `<img class="card zoomable tgt" data-k="asym:${r.slice(1)}" src="${hdSrc(cardSrc(r))}" data-tip="${esc(cardTip(r))}" alt="">`).join('')}</div>`;

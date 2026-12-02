@@ -111,7 +111,7 @@ function createTable(nb) {
   const me = myPid(), gid = newGid(), at = Date.now(), seed = Math.floor(Math.random() * 1e9) + 1, sides = NET.opts.sides || { bear: 'A', lynx: 'A', eagle: 'A' };
   const seats = Array(nb).fill(''), names = Array(nb).fill(''), levels = Array(nb).fill('');
   seats[0] = me; names[0] = myName();
-  const meta = { gid, nb, seats, names, levels, host: me, status: 'open', at, upd: at, seed, turn: -1, opts: { sides, symb: NET.opts.symb, advanced: NET.opts.adv, sixth: NET.opts.six, asym: !!NET.opts.asym } };
+  const meta = { gid, nb, seats, names, levels, host: me, status: 'open', at, upd: at, seed, turn: -1, opts: { sides, symb: NET.opts.symb, advanced: NET.opts.adv, sixth: NET.opts.six, asym: !!NET.opts.asym, simul: true } };
   NET.db.set(GP(gid) + '/meta', meta).then(() => {
     NET.db.set(`${NR}/open/${gid}`, { gid, name: myName(), nb, n: 1, at });
     addMine(gid); NET.view = gid; toast('Table créée. Partage le lien ou attends qu’un joueur la rejoigne.'); lobbyRender();
@@ -248,7 +248,7 @@ async function openGame2(gid) {
   const moves = []; Object.keys(mv).sort().forEach(k => { moves[+k] = JSON.parse(mv[k].v); });
   const players = m.seats.map((s, i) => ({ name: m.names[i] || 'Joueur', color: i, ai: s === 'ai' ? (m.levels[i] || 'normale') : null }));
   const N = NETG = { gid, meta: m, me: myPid(), mySeat: seatOf(m), moves, mi: 0, catchup: moves.length > 0, unsub: [] };
-  G = newGame({ players, sides: m.opts.sides, advanced: !!m.opts.advanced, sixth: !!m.opts.sixth, symb: !!m.opts.symb, asym: !!m.opts.asym, seed: m.seed });
+  G = newGame({ players, sides: m.opts.sides, advanced: !!m.opts.advanced, sixth: !!m.opts.sixth, symb: !!m.opts.symb, asym: !!m.opts.asym, simul: !!m.opts.simul, seed: m.seed });
   HIST = []; HISTH = []; viewP = Math.max(0, N.mySeat); prevRot = null; prevStack = null; pending = null;
   N.G = G; Object.defineProperty(G, '_net', { value: N, enumerable: false });
   N.unsub.push(NET.db.on(GP(gid) + '/mv', v => netMoves(N, v || {})));
@@ -308,6 +308,66 @@ function netAsk(spec) {
       setTimeout(run, ANIM ? AI_DELAY : 30);
     }
   });
+}
+// ---------- tour simultané : chacun prépare son tour sur son appareil ----------
+function specGame(S, p, order) { const g = cloneG(S); g.phase = 'specact'; g.specP = p; g.specLeader = p === order[0]; return g; }
+async function specAI(N, S, p, order) {
+  const g = specGame(S, p, order), rec = [], lvl = G.players[p].ai || 'normale', save = [AI.snap, AI.answers];
+  AI.beginStep(JSON.stringify(g));
+  Object.defineProperty(g, '_sim', { enumerable: false, writable: true, value: async spec => {
+    let v; if (spec.p !== p) v = quickPick(g, spec); else { try { v = await aiDecide(cloneG(g), spec, lvl); } catch (e) { v = quickPick(g, spec); } rec.push(v); }
+    AI.record(v); return v; } });
+  try { await step0(g); } catch (e) { console.error(e); }
+  AI.snap = save[0]; AI.answers = save[1];
+  return rec;
+}
+async function specHuman(N, Greal, S, p, order) {
+  for (;;) {
+    const g = specGame(S, p, order), rec = [], deck0 = g.sim.sub[p].length, six0 = g.players[p].sixth;
+    Object.defineProperty(g, '_sim', { enumerable: false, writable: true, value: spec => {
+      if (spec.p !== p) return Promise.resolve(quickPick(g, spec));
+      return new Promise((resolve, reject) => { pending = { spec, resolve: v => { rec.push(v); resolve(v); }, reject, local: true }; multiSel = []; render(); });
+    } });
+    G = g; render();
+    await step0(g);
+    const canUndo = g.sim.sub[p].length === deck0 && g.players[p].sixth === six0;
+    const v = await new Promise((resolve, reject) => { pending = { spec: { p, title: 'Tour simultané : validez votre tour' + (canUndo ? ', ou recommencez-le' : ''), options: [{ v: 'ok', label: '✔ Valider mon tour', primary: true }, ...(canUndo ? [{ v: 'undo', label: '↶ Recommencer mon tour' }] : [])] }, resolve, reject, local: true }; render(); });
+    if (v === 'ok') return { rec, g };
+  }
+}
+async function netSimulCollect(Gr, order) {
+  const N = NETG; if (!N || Gr !== N.G) return null;
+  const saveAI = [AI.snap, AI.answers.slice()];
+  const path = GP(N.gid) + '/sim/' + Gr.sim.key, S = JSON.stringify(Gr);
+  const got = {}, load = x => { for (const k in (x || {})) got[k] = JSON.parse(x[k].v); };
+  load(await NET.db.get(path));
+  const missing = () => order.filter(p => got[p] === undefined);
+  if (missing().length) {
+    // IA : seul l'appareil « pilote » prépare leurs coups
+    const ais = order.filter(p => N.meta.seats[p] === 'ai' && got[p] === undefined);
+    if (ais.length) {
+      const tryAI = async () => { for (const p of ais) if (got[p] === undefined && isDriver(N)) { pending = { spec: { title: 'Tour simultané : l\u2019IA prépare son coup…' }, wait: true }; render(); const rec = await specAI(N, S, p, order); await NET.db.claim(path + '/' + p, { v: JSON.stringify(rec), by: N.me }); } };
+      await tryAI();
+    }
+    let gShow = null;
+    for (const p of order) if (N.meta.seats[p] === N.me && got[p] === undefined) {
+      const r = await specHuman(N, Gr, S, p, order); gShow = r.g;
+      await NET.db.claim(path + '/' + p, { v: JSON.stringify(r.rec), by: N.me });
+    }
+    // attente des autres joueurs (on garde sous les yeux le résultat de son propre tour)
+    await new Promise(resolve => {
+      let un = null, iv = null;
+      const check = x => { if (x) load(x); const m = missing(); if (!m.length) { if (un) un(); clearInterval(iv); resolve(); return; }
+        pending = { spec: { title: 'Tour simultané : en attente de ' + m.map(q => G.players[q] ? G.players[q].name : '?').join(', ') }, wait: true }; render(); };
+      un = NET.db.on(path, check);
+      let busy = false;
+      iv = setInterval(async () => { if (NETG !== N) { clearInterval(iv); if (un) un(); return; } if (busy) return; busy = true; try { const ais2 = order.filter(p => N.meta.seats[p] === 'ai' && got[p] === undefined); for (const p of ais2) if (isDriver(N)) { const rec = await specAI(N, S, p, order); await NET.db.claim(path + '/' + p, { v: JSON.stringify(rec), by: N.me }); } } finally { busy = false; } }, 3000);
+      check(null);
+    });
+    if (gShow) { /* rien */ }
+  }
+  G = Gr; pending = null; AI.snap = saveAI[0]; AI.answers = saveAI[1]; render();
+  return got;
 }
 function isDriver(N) {
   if (N.mySeat < 0 || !N.hereOk) return false; // on attend de savoir qui est connecté avant de faire jouer les IA
