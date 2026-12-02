@@ -24,25 +24,37 @@ function fbDB() {
 function fbErr(e) { console.error('Firebase', e); NET.err = 'Firebase refuse l’accès (' + ((e && (e.code || e.message)) || e) + '). Il faut ajouter le bloc "ar" dans les règles de la base.'; lobbyRender(); }
 function fakeDB() { // tests hors ligne : base partagée entre onglets (localStorage)
   const K = 'arfake', uid = 'u' + Math.random().toString(36).slice(2, 9), subs = [], discs = [];
-  const read = () => { try { return JSON.parse(localStorage.getItem(K)) || {}; } catch (e) { return {}; } };
+  // tests : une clé localStorage par chemin, pour que deux onglets qui écrivent en même temps ne s'écrasent pas
+  const KP = K + '|', keys = () => { const a = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(KP)) a.push(k); } return a; };
+  const read = () => { const tr = {}, ks = keys().sort((a, b) => a.length - b.length || (a < b ? -1 : 1)); for (const k of ks) { try { put(tr, k.slice(KP.length), JSON.parse(localStorage.getItem(k))); } catch (e) { } } return tr; };
+  const explode = p => { // un ancêtre stocké d'un bloc est éclaté en clés filles jusqu'à p
+    const parts = p.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      const a = parts.slice(0, i).join('/'), raw = localStorage.getItem(KP + a); if (raw == null) continue;
+      let o; try { o = JSON.parse(raw); } catch (e) { o = null; }
+      if (o && typeof o === 'object') for (const c in o) if (o[c] != null && localStorage.getItem(KP + a + '/' + c) == null) localStorage.setItem(KP + a + '/' + c, JSON.stringify(o[c]));
+      localStorage.removeItem(KP + a);
+    }
+  };
+  const setP = (p, v) => { explode(p); const pre = KP + p; if (v != null) localStorage.setItem(pre, JSON.stringify(v)); keys().filter(k => (v == null && k === pre) || k.startsWith(pre + '/')).forEach(k => localStorage.removeItem(k)); };
   const get = (o, p) => p.split('/').reduce((x, k) => x == null ? x : x[k], o);
   const put = (o, p, v) => { const ks = p.split('/'); let x = o; for (let i = 0; i < ks.length - 1; i++) { if (x[ks[i]] == null || typeof x[ks[i]] !== 'object') x[ks[i]] = {}; x = x[ks[i]]; } const l = ks[ks.length - 1]; if (v == null) delete x[l]; else x[l] = JSON.parse(JSON.stringify(v)); };
   const notify = () => { const tr = read(); subs.forEach(s => { let v = get(tr, s.p); if (v && s.lim) { const o = {}; Object.keys(v).sort().slice(-s.lim).forEach(k => o[k] = v[k]); v = o; } const js = JSON.stringify(v == null ? null : v); if (js !== s.last) { s.last = js; setTimeout(() => s.cb(JSON.parse(js)), 0); } }); };
-  const write = tr => { localStorage.setItem(K, JSON.stringify(tr)); notify(); };
-  addEventListener('storage', e => { if (e.key === K) notify(); });
-  addEventListener('beforeunload', () => { const tr = read(); discs.forEach(p => put(tr, p, null)); localStorage.setItem(K, JSON.stringify(tr)); });
+  const write = () => notify();
+  addEventListener('storage', e => { if (!e.key || e.key.startsWith(KP)) notify(); });
+  addEventListener('beforeunload', () => { discs.forEach(p => setP(p, null)); });
   let n = 0;
   return {
     ready: Promise.resolve(uid),
-    set: (p, v) => { const tr = read(); put(tr, p, v); write(tr); return Promise.resolve(); },
-    update: (p, o) => { const tr = read(); for (const k in o) put(tr, p + '/' + k, o[k]); write(tr); return Promise.resolve(); },
-    remove: p => { const tr = read(); put(tr, p, null); write(tr); return Promise.resolve(); },
-    push: (p, v) => { const tr = read(); put(tr, p + '/' + (Date.now().toString(36) + (n++).toString(36).padStart(3, '0') + uid.slice(1, 4)), v); write(tr); return Promise.resolve(); },
+    set: (p, v) => { setP(p, v); write(); return Promise.resolve(); },
+    update: (p, o) => { for (const k in o) setP(p + '/' + k, o[k]); write(); return Promise.resolve(); },
+    remove: p => { setP(p, null); write(); return Promise.resolve(); },
+    push: (p, v) => { setP(p + '/' + (Date.now().toString(36) + (n++).toString(36).padStart(3, '0') + uid.slice(1, 4)), v); write(); return Promise.resolve(); },
     on(p, cb, lim) { const s = { p, cb, lim, last: undefined }; subs.push(s); notify(); return () => { const i = subs.indexOf(s); if (i >= 0) subs.splice(i, 1); }; },
     onDisc(p) { discs.push(p); },
-    claim(p, v) { const tr = read(); if (get(tr, p)) return Promise.resolve(false); put(tr, p, v); write(tr); return Promise.resolve(true); },
+    claim(p, v) { if (get(read(), p)) return Promise.resolve(false); setP(p, v); write(); return Promise.resolve(true); },
     get: p => Promise.resolve(JSON.parse(JSON.stringify(get(read(), p) ?? null))),
-    tx(p, fn) { const tr = read(); const v = fn(JSON.parse(JSON.stringify(get(tr, p) ?? null))); if (v !== undefined) { put(tr, p, v); write(tr); } return Promise.resolve(v === undefined ? get(tr, p) : v); }
+    tx(p, fn) { const tr = read(); const v = fn(JSON.parse(JSON.stringify(get(tr, p) ?? null))); if (v !== undefined) { setP(p, v); write(); } return Promise.resolve(v === undefined ? get(tr, p) : v); }
   };
 }
 
