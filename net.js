@@ -92,7 +92,8 @@ function watchMine() {
     if (!m) { delMine(g); return; }
     const was = NET.mine[g]; NET.mine[g] = m; lobbyRender();
     if (was && was.status === 'open' && m.status === 'play' && NET.view === g && !NETG) openGame(g);
-    if (m.status === 'play' && seatOf(m) === m.turn && !(NETG && NETG.gid === g) && (!was || was.turn !== m.turn)) notifyTurn(m);
+    const wasMine = was && myTurnIn(was);
+    if (myTurnIn(m) && !(NETG && NETG.gid === g) && !wasMine) notifyTurn(m);
   });
 }
 async function peekTable(g) { const m = await NET.db.get(GP(g) + '/meta'); if (!m) return toast('Table introuvable.'); NET.peek = m; lobbyRender(); }
@@ -162,21 +163,22 @@ function inviteLink(gid) { return location.href.split('#')[0] + '#t=' + gid; }
 // ---------- affichage du lobby ----------
 function showLobby() { HOME.show = false; document.body.classList.add('home-on'); $('#home').classList.add('lobby'); lobbyRender(); }
 function agoTxt(t) { const d = (Date.now() - (t || 0)) / 60000; return d < 1 ? 'à l’instant' : d < 60 ? `il y a ${Math.round(d)} min` : d < 1440 ? `il y a ${Math.round(d / 60)} h` : `il y a ${Math.round(d / 1440)} j`; }
+const myTurnIn = m => m.status === 'play' && (m.turn === seatOf(m) || (Array.isArray(m.waiting) && m.waiting.includes(seatOf(m))));
 function gameLine(g, m) {
   const me = seatOf(m), host = m.host === myPid();
   const seatsH = m.seats.map((s, i) => `<span class="lseat ${s ? (s === 'ai' ? 'ai' : 'hum') : 'free'}" style="--pc:${PLAYER_COLORS[i].css}">${esc(seatName(m, i))}${host && m.status === 'open' && (!s || s === 'ai') ? ` <button class="mini" data-lai="${g}:${i}">🤖</button>` : ''}</span>`).join('');
   let st, btn = '';
   if (m.status === 'open') { st = `Table ouverte · ${m.seats.filter(Boolean).length}/${m.nb}`; btn = host ? `<button class="lbtn primary" data-llaunch="${g}">Lancer${m.seats.some(x => !x) ? ' (places libres → IA)' : ''}</button><button class="lbtn" data-lcopy="${g}">🔗 Lien</button><button class="lbtn" data-lleave="${g}">Supprimer</button>` : `<span class="muted">En attente de l’hôte</span><button class="lbtn" data-lleave="${g}">Quitter</button>`; }
   else if (m.status === 'end') { st = 'Partie terminée' + (m.result ? ' · ' + esc(m.result) : ''); btn = `<button class="lbtn" data-lopen="${g}">Revoir</button><button class="lbtn" data-lforget="${g}">Retirer</button>`; }
-  else { const t = m.turn; st = t === me ? '<b class="myturn">✋ À toi de jouer</b>' : t >= 0 ? `Au tour de ${esc(seatName(m, t))}` : 'Partie lancée'; btn = `<button class="lbtn primary" data-lopen="${g}">Ouvrir</button>`; }
+  else { const t = m.turn, w = Array.isArray(m.waiting) ? m.waiting : []; st = myTurnIn(m) ? '<b class="myturn">✋ À toi de jouer</b>' : w.length ? `Tour simultané · on attend ${w.map(i => esc(seatName(m, i))).join(', ')}` : t >= 0 ? `Au tour de ${esc(seatName(m, t))}` : 'Partie lancée'; btn = `<button class="lbtn primary" data-lopen="${g}">Ouvrir</button>`; }
   const sd = m.opts && m.opts.sides ? REGIONS.map(r => m.opts.sides[r]).join('') : 'AAA', mapTxt = sd === 'AAA' ? 'Carte normale' : 'Carte ' + REGIONS.map(r => REGION_FR[r] + ' ' + m.opts.sides[r]).join(' · ');
-  return `<div class="lgame ${m.status === 'play' && m.turn === me ? 'turn' : ''}"><div class="lgh"><span>${st} <small class="muted">· ${mapTxt}${m.opts && m.opts.symb ? ' · Symbiotic' : ''}${m.opts && m.opts.asym ? ' · Gén. asymétriques' : ''}</small></span><small>${agoTxt(m.upd)}</small></div><div class="lseats">${seatsH}</div><div class="lgb">${btn}</div></div>`;
+  return `<div class="lgame ${myTurnIn(m) ? 'turn' : ''}"><div class="lgh"><span>${st} <small class="muted">· ${mapTxt}${m.opts && m.opts.symb ? ' · Symbiotic' : ''}${m.opts && m.opts.asym ? ' · Gén. asymétriques' : ''}</small></span><small>${agoTxt(m.upd)}</small></div><div class="lseats">${seatsH}</div><div class="lgb">${btn}</div></div>`;
 }
 function lobbyRender() {
   const el = $('#home'); if (!el || !el.classList.contains('lobby') || NETG) return;
   const keep = document.activeElement && document.activeElement.id; const chatVal = $('#lChat') ? $('#lChat').value : '';
   const mine = Object.entries(NET.mine).sort((a, b) => (b[1].upd || 0) - (a[1].upd || 0));
-  const myTurns = mine.filter(([, m]) => m.status === 'play' && m.turn === seatOf(m)).length;
+  const myTurns = mine.filter(([, m]) => myTurnIn(m)).length;
   const open = Object.values(NET.open).filter(t => !NET.mine[t.gid]).sort((a, b) => b.at - a.at);
   const players = Object.values(NET.players).sort((a, b) => a.name.localeCompare(b.name));
   const chat = Object.values(NET.chat).sort((a, b) => a.ts - b.ts);
@@ -342,6 +344,9 @@ async function netSimulCollect(Gr, order) {
   const got = {}, load = x => { for (const k in (x || {})) got[k] = JSON.parse(x[k].v); };
   load(await NET.db.get(path));
   const missing = () => order.filter(p => got[p] === undefined);
+  let lastW = null;
+  const pubWaiting = () => { const w = missing().filter(p => N.meta.seats[p] && N.meta.seats[p] !== 'ai'), js = JSON.stringify(w); if (js === lastW) return; lastW = js; if (JSON.stringify(N.meta.waiting || []) !== js) NET.db.update(GP(N.gid) + '/meta', { waiting: w, upd: Date.now() }); };
+  pubWaiting();
   if (missing().length) {
     // IA : seul l'appareil « pilote » prépare leurs coups
     const ais = order.filter(p => N.meta.seats[p] === 'ai' && got[p] === undefined);
@@ -351,13 +356,14 @@ async function netSimulCollect(Gr, order) {
     }
     let gShow = null;
     for (const p of order) if (N.meta.seats[p] === N.me && got[p] === undefined) {
+      if (document.hidden) notifyTurn(N.meta);
       const r = await specHuman(N, Gr, S, p, order); gShow = r.g;
       await NET.db.claim(path + '/' + p, { v: JSON.stringify(r.rec), by: N.me });
     }
     // attente des autres joueurs (on garde sous les yeux le résultat de son propre tour)
     await new Promise(resolve => {
       let un = null, iv = null;
-      const check = x => { if (x) load(x); const m = missing(); if (!m.length) { if (un) un(); clearInterval(iv); resolve(); return; }
+      const check = x => { if (x) load(x); pubWaiting(); const m = missing(); if (!m.length) { if (un) un(); clearInterval(iv); resolve(); return; }
         pending = { spec: { title: 'Tour simultané : en attente de ' + m.map(q => G.players[q] ? G.players[q].name : '?').join(', ') }, wait: true }; render(); };
       un = NET.db.on(path, check);
       let busy = false;
@@ -366,6 +372,7 @@ async function netSimulCollect(Gr, order) {
     });
     if (gShow) { /* rien */ }
   }
+  if (Array.isArray(N.meta.waiting) && N.meta.waiting.length) NET.db.update(GP(N.gid) + '/meta', { waiting: [], upd: Date.now() });
   G = Gr; pending = null; AI.snap = saveAI[0]; AI.answers = saveAI[1]; render();
   return got;
 }
