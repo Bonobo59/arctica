@@ -1,9 +1,9 @@
 // ARCTICA – IA : évaluation pondérée + simulations (rejeu de l'étape en cours), poids entraînés par auto-jeu
 'use strict';
 const AI_FEATURES = ['pb', 'main', 'faune_lib', 'flore_lib', 'roue_faune', 'roue_flore', 'pv_cartes', 'nb_cartes', 'gen_retournee',
-  'en_danger', 'majorites', 'jetons_carte', 'cercle_sur', 'cercle_fonte', 'reserve_vide', 'habiletes_devant', 'badges', 'asym_progres', 'main_jouable', 'pret_colonie'];
-const AI_FEAT_FR = ['Points de biodiversité', 'Cartes en main', 'Faune libérée', 'Flore libérée', 'Faune sur les roues', 'Flore sur les roues', 'PV des cartes posées', 'Nombre de cartes posées', 'Générations retournées', 'Espèces en danger', 'Majorités probables', 'Jetons sur la carte', 'Jetons sur le cercle', 'Jetons sur la banquise qui fond', 'Groupes épuisés en réserve', 'Habiletés de devant', 'Familles différentes', 'Progrès vers le retournement asymétrique', 'Qualité des cartes jouables en main', 'Prêt à coloniser'];
-const AI_DEFAULT_W = [1, 0.6, 1.4, 0.8, 0.9, 0.45, 1, 0.8, 2, -0.7, 0.9, 0.6, 0.4, -0.6, -0.4, 0.3, 0.35, 2, 0, 0];
+  'en_danger', 'majorites', 'jetons_carte', 'cercle_sur', 'cercle_fonte', 'reserve_vide', 'habiletes_devant', 'badges', 'asym_progres', 'main_jouable', 'pret_colonie', 'main_preparee'];
+const AI_FEAT_FR = ['Points de biodiversité', 'Cartes en main', 'Faune libérée', 'Flore libérée', 'Faune sur les roues', 'Flore sur les roues', 'PV des cartes posées', 'Nombre de cartes posées', 'Générations retournées', 'Espèces en danger', 'Majorités probables', 'Jetons sur la carte', 'Jetons sur le cercle', 'Jetons sur la banquise qui fond', 'Groupes épuisés en réserve', 'Habiletés de devant', 'Familles différentes', 'Progrès vers le retournement asymétrique', 'Qualité des cartes jouables en main', 'Prêt à coloniser', 'Cartes en préparation (prérequis en cours)'];
+const AI_DEFAULT_W = [1, 0.6, 1.4, 0.8, 0.9, 0.45, 1, 0.8, 2, -0.7, 0.9, 0.6, 0.4, -0.6, -0.4, 0.3, 0.35, 2, 0, 0, 0];
 const AI_DEFAULT_OPP = 0.5;
 const AI_LEVELS = {
   facile: { rollouts: 0, noise: 0.35, lambda: 0.2 },
@@ -13,6 +13,7 @@ const AI_LEVELS = {
 const AI = {
   W: typeof AI_TRAINED !== 'undefined' ? [...AI_TRAINED.w, ...AI_DEFAULT_W.slice(AI_TRAINED.w.length)] : AI_DEFAULT_W.slice(),
   OPP: typeof AI_TRAINED !== 'undefined' ? AI_TRAINED.opp : AI_DEFAULT_OPP,
+  LAM: typeof AI_TRAINED !== 'undefined' && AI_TRAINED.lam != null ? AI_TRAINED.lam : undefined,
   snap: null, answers: [], plan: null, stats: { rollouts: 0 },
   beginStep(snapStr) { this.snap = snapStr; this.answers = []; },
   record(v) { this.answers.push(v); }
@@ -32,6 +33,12 @@ function effStrength(effs) {
   }
   return v;
 }
+// avancement vers les prérequis d'une carte (0 à 1)
+function prereqProg(G, p, c) { if (!c.pre.length) return 1; let a = 0, b = 0; for (const q of c.pre) { a += Math.min(badgeCount(G, p, q.badge), q.n); b += q.n; } return a / b; }
+// une carte posée aide-t-elle une autre carte de la main à remplir ses prérequis ?
+function helpsPrereq(G, p, id, other) { const c = CARD[id], o = CARD[other]; return o.pre.some(q => badgeCount(G, p, q.badge) < q.n && (q.badge === c.group || (q.badge === 'end' && c.end) || (q.badge === 'diff' && !badgeCount(G, p, c.group)))); }
+// valeur « plan » d'une carte en main : sa valeur pondérée par la faisabilité (prérequis, coût)
+function planValue(G, p, id) { const P = G.players[p], c = CARD[id]; return cardValue(id) * Math.pow(prereqProg(G, p, c), 1.5) * Math.min(1, (P.hand.length - 1 + 2) / Math.max(1, c.cost + 1)); }
 function cardValue(id) { const c = CARD[id]; return c.vp + 0.35 * effStrength(c.play) + 0.45 * effStrength(c.ability) - 0.15 * c.cost; }
 function regionChance(G, r, R) {
   // probabilité qu'une région soit comptée à la manche R (jetons doubles cachés pour le futur)
@@ -70,6 +77,8 @@ function aiFeatures(G, p) {
   if (P.hand) { const pv = P.hand.filter(id => prereqOk(G, p, CARD[id]) && P.hand.length - 1 >= CARD[id].cost).map(cardValue).sort((a, b) => b - a); f[18] = pv.slice(0, 3).reduce((a, b) => a + b, 0) * late; }
   // prêt à coloniser : jetons du plus gros groupe libéré, si on a de la flore pour payer
   if (P.release) f[19] = (P.rflora > 0 ? 1 : 0.3) * Math.min(4, Math.max(0, ...GROUPS.map(g => P.release[g] || 0))) * late;
+  // cartes en préparation : grosses cartes pas encore jouables, pondérées par l'avancement de leurs prérequis
+  if (P.hand) { const pv = P.hand.filter(id => !prereqOk(G, p, CARD[id])).map(id => planValue(G, p, id)).sort((a, b) => b - a); f[20] = pv.slice(0, 2).reduce((a, b) => a + b, 0) * late; }
   return f;
 }
 function asymProgress(G, p, c) {
@@ -94,15 +103,16 @@ function asymProgress(G, p, c) {
 function aiValueAbs(G, p, W) {
   W = W || AI.W; if (G.over && G.final) return G.final[p].total;
   const f = aiFeatures(G, p), n = f.length; let v = 0;
-  if (W.length >= 2 * n) { const prog = Math.min(1, ((G.round - 1) * 5 + G.turn) / 20); for (let i = 0; i < n; i++) v += (W[i] + prog * W[n + i]) * f[i]; }
+  if (W.length >= 4 * n) { const o = (Math.min(4, Math.max(1, G.round)) - 1) * n; for (let i = 0; i < n; i++) v += W[o + i] * f[i]; }
+  else if (W.length >= 2 * n) { const prog = Math.min(1, ((G.round - 1) * 5 + G.turn) / 20); for (let i = 0; i < n; i++) v += (W[i] + prog * W[n + i]) * f[i]; }
   else for (let i = 0; i < n; i++) v += (W[i] || 0) * f[i];
   return v;
 }
 // profil de poids selon le nombre de joueurs (entraîné séparément à 2, 3 et 4)
 function aiProfile(G) {
-  if (AI.local) return { w: AI.W, opp: AI.OPP };
+  if (AI.local) return { w: AI.W, opp: AI.OPP, lam: AI.LAM };
   const P = typeof AI_PROFILES !== 'undefined' ? AI_PROFILES[G.players.length] : null;
-  return P ? P : { w: AI.W, opp: AI.OPP };
+  return P ? P : { w: AI.W, opp: AI.OPP, lam: AI.LAM };
 }
 function aiValue(G, p, W, opp) {
   const n = G.players.length; const me = aiValueAbs(G, p, W);
@@ -116,7 +126,14 @@ function quickScore(G, spec, key, v) {
   const p = spec.p, P = G.players[p], t = spec.title || '';
   if (/^Effondrement/.test(t)) return key.startsWith('release:') ? 3 : key.startsWith('wslot:') ? 1 : key.startsWith('ringtok:') ? -1 : -2;
   if (key.startsWith('asym:')) { const a = ASYM[v]; return effStrength(a.front.ability) + 0.6 * effStrength(a.front.rep) + 0.5 * effStrength(a.back.ability); }
-  if (key.startsWith('hand:')) { const id = +key.slice(5); return /payez|défauss|Défauss|Choisissez \d carte|à défausser/i.test(t) ? -cardValue(id) : cardValue(id) + (prereqOk(G, p, CARD[id]) ? 0 : -5); }
+  if (key.startsWith('hand:')) {
+    const id = +key.slice(5);
+    if (AI.V2 === false) return /payez|défauss|Défauss|Choisissez \d carte|à défausser/i.test(t) ? -cardValue(id) : cardValue(id) + (prereqOk(G, p, CARD[id]) ? 0 : -5);
+    if (/payez|défauss|Défauss|Choisissez \d carte|à défausser/i.test(t)) return -planValue(G, p, id);
+    let s = cardValue(id) + (prereqOk(G, p, CARD[id]) ? 0 : -5);
+    for (const o of P.hand) if (o !== id && helpsPrereq(G, p, id, o)) s += 0.25 * cardValue(o);
+    return s;
+  }
   if (key.startsWith('space:')) {
     const M = buildMap(G), sp = M.spaces[v]; let s = bonusScore(sp.b);
     for (const L of M.adj[v] || []) { const o = L.a === v ? L.b : L.a; if ((G.map.tokens[o] || []).length) s += 0.8 + bonusScore(L.bonus) * 0.6; }
@@ -188,7 +205,7 @@ async function simActions(G, p, acts, W) {
   return aiValueAbs(g, p, W) - v0;
 }
 // valeur pour le meneur de chaque emplacement + rotation
-async function leaderPlan(G, p, lvl, W) {
+async function leaderPlan(G, p, lvl, W, lam) {
   const n = G.players.length, single = {}, pair = {}, reps = Math.max(1, lvl.rollouts);
   const av = async (q, a) => { const k = q + a; if (single[k] == null) { let s = 0; for (let r = 0; r < reps; r++) s += await simActions(G, q, [a], W); single[k] = s / reps; } return single[k]; };
   const drawV = 0.6 * ((W || AI.W)[1] || 0.6);
@@ -199,21 +216,21 @@ async function leaderPlan(G, p, lvl, W) {
     const key = acts.slice().sort().join('+');
     if (pair[key] == null) { let s = 0; for (let r = 0; r < reps; r++) s += Math.max(await simActions(G, p, [acts[0], acts[1]], W), await simActions(G, p, [acts[1], acts[0]], W)); pair[key] = s / reps; }
     let opp = 0; for (let q = 0; q < n; q++) if (q !== p) opp += Math.max(drawV, await av(q, acts[0]), await av(q, acts[1]));
-    const score = pair[key] - lvl.lambda * opp / Math.max(1, n - 1) + (Math.random() - 0.5) * 0.01;
+    const score = pair[key] - (lam ?? lvl.lambda) * opp / Math.max(1, n - 1) + (Math.random() - 0.5) * 0.01;
     if (!best || score > best.score) best = { sp, w, d, score };
   }
   return best;
 }
 
 // ---------- décision ----------
-async function aiDecide(G, spec, level, W, opp) {
+async function aiDecide(G, spec, level, W, opp, lam) {
   const lvl = AI_LEVELS[level] || AI_LEVELS.normale;
-  if (!W) { const pr = aiProfile(G); W = pr.w; if (opp == null) opp = pr.opp; }
+  if (!W) { const pr = aiProfile(G); W = pr.w; if (opp == null) opp = pr.opp; if (lam == null) lam = pr.lam; }
   const p = spec.p;
   // tour du meneur : emplacement puis rotation
   if (spec.targets && Object.keys(spec.targets)[0] && Object.keys(spec.targets)[0].startsWith('aspace:')) {
     if (!lvl.rollouts) { const ks = Object.values(spec.targets); return ks[Math.floor(Math.random() * ks.length)]; }
-    AI.plan = await leaderPlan(G, p, lvl, W); return AI.plan.sp;
+    AI.plan = await leaderPlan(G, p, lvl, W, lam); return AI.plan.sp;
   }
   if (spec.rot) {
     if (AI.plan && AI.plan.sp === G.markers.stackPos) { const k = `wrot:${AI.plan.w}:${AI.plan.d}`; if (k in spec.targets) return spec.targets[k]; }
