@@ -46,8 +46,11 @@ const UI = {
     const v = await UI.ask(G, { p, title: 'Fin de votre tour : validez-le, ou annulez pour le rejouer', options: [{ v: 'ok', label: '✔ Valider le tour', primary: true }, { v: 'undo', label: '↶ Annuler mon tour' }] });
     if (v === 'undo') { G = JSON.parse(HIST[HIST.length - 1]); prevRot = null; prevStack = null; throw new UndoSignal(); }
   },
-  simulCollect(Gs, order) { return typeof netSimulCollect === 'function' ? netSimulCollect(Gs, order) : null; },
-  async anim(Gs, ev) { if (!ANIM || Gs !== G || (NETG && NETG.catchup)) return; if (NETG && Gs._simP != null && NETG.meta.seats[Gs._simP] === NETG.me) return; try { await playAnim(ev); } catch (e) { console.warn(e); } }
+  simulCollect(Gs, order) {
+    if (NETG) return typeof netSimulCollect === 'function' ? netSimulCollect(Gs, order) : null;
+    return localSimulCollect(Gs, order);
+  },
+  async anim(Gs, ev) { if (!ANIM || Gs !== G || (NETG && NETG.catchup)) return; if (Gs._simP != null && (NETG ? NETG.meta.seats[Gs._simP] === NETG.me : !G.players[Gs._simP].ai)) return; try { await playAnim(ev); } catch (e) { console.warn(e); } }
 };
 function answer(v) { if (!pending) return; if (pending.net) return netAnswer(v); const r = pending.resolve; pending = null; AI.record(v); r(v); }
 const AI_DELAY = 550;
@@ -529,7 +532,9 @@ async function playAnim(ev) {
     const to = document.querySelector(`[data-a="pv:${ev.p}"]`); if (!to) return;
     const fe = (ev.from && anchor(ev.from)) || document.querySelector(`.pb[data-p="${ev.p}"]`) || to;
     const c = center(fe); fe.animate && fe.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.5) drop-shadow(0 0 10px #ffd54f)' }, { filter: 'brightness(1)' }], { duration: 500 });
-    await flyToken(`<span class="pvb"><b>+${ev.n}</b></span>`, c, center(to), 750);
+    const k = Math.min(ev.n, 12);
+    for (let i = 0; i < k; i++) { flyToken('<span class="pvb"><b>+1</b></span>', c, center(to), 700).then(() => to.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 220 })); await sleep(170); }
+    await sleep(600);
     to.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 350 });
     return;
   }
@@ -594,7 +599,7 @@ async function playAnim(ev) {
   if (ev.t === 'finalpv') {
     // décompte final : PV de chaque carte, puis de chaque ressource libérée, puis de chaque paire de jetons sur les roues
     const P2 = G.players[ev.p], to = document.querySelector(`[data-a="pv:${ev.p}"]`); if (!to || !root) return;
-    const tc = center(to), shot = async (el, label) => { if (!el) return; const c = center(el); el.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6) drop-shadow(0 0 8px #ffd54f)' }, { filter: 'brightness(1)' }], { duration: 400 }); flyToken(`<span class="pvb sm"><b>${label}</b></span>`, c, tc, 600); await sleep(170); };
+    const tc = center(to), shot = async (el, label) => { if (!el) return; const c = center(el); el.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6) drop-shadow(0 0 8px #ffd54f)' }, { filter: 'brightness(1)' }], { duration: 400 }); for (let i = 0; i < Math.min(12, +label || 1); i++) { flyToken('<span class="pvb sm"><b>+1</b></span>', c, tc, 600); await sleep(140); } };
     if (!MOB) root.scrollIntoView({ block: 'nearest' }); await sleep(150);
     if (P2.automa) {
       for (let i = 0; i < P2.acol.length; i++) { const id = P2.acol[i]; if (typeof id === 'number' && CARD[id].vp) await shot(root.querySelector(`[data-k="col:A:${i}"]`), CARD[id].vp); }
@@ -706,6 +711,14 @@ function undo() {
   G = JSON.parse(HIST[HIST.length - 1]); prevRot = null; prevStack = null;
   if (!abortPending()) { render(); mainLoop(); }
 }
+// hors ligne contre l'IA : le joueur prépare son tour sur une copie, puis tout le monde se déroule dans l'ordre
+async function localSimulCollect(Gr, order) {
+  if (Gr !== G) return null;
+  const S = JSON.stringify(Gr), got = {}, saveAI = [AI.snap, AI.answers.slice()];
+  for (const p of order) { const P = Gr.players[p]; if (P.ai || P.automa) continue; const r = await specHuman(null, Gr, S, p, order); got[p] = r.rec; }
+  G = Gr; pending = null; AI.snap = saveAI[0]; AI.answers = saveAI[1]; render();
+  return got;
+}
 function startGame(opts) { if (NETG) netQuit(true); G = newGame(opts); save(); HIST = []; HISTH = []; UNDO_FLOOR = 0; viewP = 0; prevRot = null; prevStack = null; if (!abortPending()) mainLoop(); }
 // la piste de score autour du plateau est masquée : on ne garde que le disque intérieur (rayon CRAD)
 const CRAD = 722, CD = 2 * CRAD;
@@ -727,7 +740,7 @@ function mobCheck() {
   if (m === MOB && document.body.classList.contains('mob') === m) return;
   MOB = m; document.body.classList.toggle('mob', m); document.documentElement.style.overflowX = m ? 'hidden' : '';
   const pt = $('#ptabs'); if (!pt) return;
-  if (m) $('#promptbar').insertBefore(pt, $('#prompt')); else $('#players').insertBefore(pt, $('#parea'));
+  if (m) $('#promptbar').parentNode.insertBefore(pt, $('#promptbar')); else $('#players').insertBefore(pt, $('#parea'));
   MZ.z = 1; MZ.x = MZ.y = 0; if (!m) $('#boardWrap').style.width = '';
   if (G && !HOME.show) render();
 }
@@ -840,7 +853,7 @@ function renderHome() {
     const solo = n === 0 ? lv : null;
     const seed = Math.floor(Math.random() * 1e9) + 1, sides = mp.sides;
     showHome(false);
-    startGame({ players, sides, advanced: o.adv, sixth: o.six, symb: o.symb, asym: o.asym, solo, seed });
+    startGame({ players, sides, advanced: o.adv, sixth: o.six, symb: o.symb, asym: o.asym, solo, seed, simul: !solo });
   };
   $('#optAsym').onchange = e => { if (e.target.checked) $('#optAdv').checked = true; };
   $('#optAdv').onchange = e => { if (!e.target.checked) $('#optAsym').checked = false; };

@@ -337,11 +337,12 @@ async function moveCard(G, p, col) {
   const P = G.players[p];
   const cols = col === 'any' ? ['L', 'S'] : [col];
   const targets = {};
-  for (const c of cols) P.cols[c].forEach((ref, i) => { if (i > 0) targets[`col:${c}:${i}`] = [c, i]; });
+  for (const c of cols) P.cols[c].forEach((ref, i) => { targets[`col:${c}:${i}`] = [c, i]; });
   if (!Object.keys(targets).length) return;
   const v = await ask(G, { p, title: `Déplacer une carte à l'avant de ${col === 'any' ? 'une colonne' : 'la colonne ' + (col === 'L' ? 'longue' : 'courte')}`, targets, options: [{ v: null, label: 'Ne rien déplacer' }] });
   if (!v) return;
   const [c, i] = v;
+  if (i === 0) { log(G, `${pname(G, p)} garde sa carte devant.`); return; }
   await UI.anim(G, { t: 'cardfront', p, col: c, idx: i });
   const ref = P.cols[c].splice(i, 1)[0]; P.cols[c].unshift(ref);
   log(G, `${pname(G, p)} place ${cardLabel(ref)} à l'avant de sa colonne.`);
@@ -642,7 +643,7 @@ async function actTurn(G, p, isLeader) {
     if (!a) { log(G, `${pname(G, p)} pioche 1 carte.`); await drawCards(G, p, 1); }
     else if (!(await doAction(G, p, a))) log(G, `${pname(G, p)} ne fait pas ${ACTION_FR[a]}.`);
   }
-  if (!G._sim && UI.confirmTurn) await UI.confirmTurn(G, p);
+  if (!G._sim && G._simP == null && UI.confirmTurn) await UI.confirmTurn(G, p);
 }
 // ---------- tour simultané (en ligne, sans Colonisation) ----------
 // chaque joueur prépare son tour sur son appareil, sur une copie de la partie ; la pioche est distribuée à l'avance
