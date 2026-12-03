@@ -7,7 +7,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const BW = 1562, BC = 781, LAYER_H = Math.round(891 * 1562 / 2168);
 // contours exacts des espaces partagés (masques extraits de la carte)
-const SHARED_MASK = {"bear|A|11": [1322, 700, 134, 175], "bear|A|13": [1275, 882, 177, 150], "lynx|A|9": [435, 1178, 135, 240], "eagle|A|12": [445, 88, 279, 126], "bear|B|11": [1322, 701, 133, 174], "bear|B|12": [1275, 882, 176, 150], "lynx|B|9": [435, 1178, 134, 240], "eagle|B|12": [445, 88, 279, 126]};
+const SHARED_MASK = {"bear|A|11": [1322, 700, 134, 175], "bear|A|13": [1275, 882, 177, 150], "lynx|A|9": [435, 1178, 135, 240], "eagle|A|12": [445, 88, 279, 126], "bear|B|11": [1322, 701, 133, 174], "bear|B|12": [1275, 882, 176, 150], "lynx|B|9": [435, 1178, 134, 240], "eagle|B|12": [445, 88, 279, 126], "bear|E3|0": [1328, 718, 127, 158], "bear|E3|2": [1277, 883, 177, 163], "lynx|E3|1": [433, 1178, 133, 240], "eagle|E3|1": [450, 88, 274, 126]};
 const TOK_MAP = 58;          // diamètre d'un jeton sur la carte = rond d'emplacement
 const PB_SCALE = 0.46;       // échelle du plateau joueur (plateau.png = 973 × 725)
 const GEARS = {              // roues du plateau joueur (coordonnées plateau.png)
@@ -955,5 +955,6 @@ window.addEventListener('DOMContentLoaded', () => {
     d.showModal(); $('#expClose').onclick = () => d.close();
     $('#expCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#expTxt').value); $('#expCopy').textContent = 'Copié'; } catch (e) { $('#expTxt').select(); } };
   };
+  { const u = $('#undo'), pr = $('#prompt'), w = document.createElement('div'); w.id = 'promptwrap'; pr.parentNode.insertBefore(w, pr); w.appendChild(pr); w.appendChild(u); }
   mobCheck(); showHome(true);
 });

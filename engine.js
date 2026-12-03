@@ -454,7 +454,7 @@ async function colonize(G, p) {
   let g;
   for (;;) {
     // le jeton Sixième sens est utilisable dès le début de la colonisation
-    const canSix0 = G.opts.sixth && P.sixth && REGIONS.some(r => G.evPiles[r].length);
+    const canSix0 = G.opts.sixth && P.sixth && G.round < 4 && REGIONS.some(r => G.evPiles[r].length);
     const tg = Object.fromEntries(groups.map(x => ['release:' + x, x])); if (canSix0) tg['sixth:' + p] = '__sixth';
     g = await ask(G, { p, title: 'Colonisation : défaussez 1 flore et choisissez un groupe' + (canSix0 ? ' — ou cliquez votre jeton Sixième sens' : ''), targets: tg, options: groups.map(x => ({ v: x, label: GROUP_FR[x] + ` (${P.release[x]})` })) });
     if (g === '__sixth') { await useSixth(G, p); continue; }
@@ -468,7 +468,7 @@ async function colonize(G, p) {
     const targets = {};
     for (const sp of Object.values(M.spaces)) if (sp.g.includes(g) && spaceFree(G, sp) && canAffordCost(G, p, sp.cost)) targets['space:' + sp.id] = sp.id;
     if (!Object.keys(targets).length) { log(G, 'Plus aucun espace disponible.'); break; }
-    const canSix = G.opts.sixth && P.sixth && REGIONS.some(r => G.evPiles[r].length);
+    const canSix = G.opts.sixth && P.sixth && G.round < 4 && REGIONS.some(r => G.evPiles[r].length);
     if (canSix) targets['sixth:' + p] = '__sixth';
     const sid = await ask(G, { p, title: `Placez un ${GROUP_FR[g]} (${P.release[g]} restant${P.release[g] > 1 ? 's' : ''})${canSix ? ' — ou cliquez votre jeton Sixième sens' : ''}`, targets, options: [{ v: null, label: 'Terminer la colonisation' }] });
     if (sid === '__sixth') { await useSixth(G, p); continue; }
