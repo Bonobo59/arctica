@@ -580,22 +580,33 @@ async function step0(G) {
     const p = G.leader;
     if (G.players[p].automa) { await automaLeaderStep(G); G.phase = 'act'; G.step = 0; return; }
     const free = [0, 1, 2, 3, 4, 5].filter(i => !G.markers.placed.includes(i) && i !== G.markers.stackPos);
-    const sp = await ask(G, { p, title: `Meneur : placez la pile de marqueurs (tour ${G.turn + 1}/5)`, targets: Object.fromEntries(free.map(i => ['aspace:' + i, i])) });
-    // la pile se déplace tout de suite, puis on choisit une roue et un sens avec les flèches
-    if (G.markers.stackPos != null) G.markers.placed.push(G.markers.stackPos);
-    G.markers.stackPos = sp;
-    const targets = {};
-    for (const [w] of ACTION_SPACES[sp].w) for (const d of [1, -1]) {
-      const save = G.wheelsRot[w]; G.wheelsRot[w] = (save + d + 4) % 4; const acts = availableActions(G, sp); G.wheelsRot[w] = save;
-      targets[`wrot:${w}:${d}`] = { v: [w, d], acts };
-    }
+    const human = !G.players[p].ai, backOpt = human ? [{ v: 'back', label: '↶ Replacer la pile ailleurs' }] : [];
+    let sp;
     for (;;) {
-      const [w, d] = await ask(G, { p, title: 'Tournez une des deux roues reliées d\'un quart de tour : cliquez une flèche', targets: Object.fromEntries(Object.entries(targets).map(([k, o]) => [k, o.v])), rot: targets, wheels: ACTION_SPACES[sp].w.map(x => x[0]) });
-      G.wheelsRot[w] = (G.wheelsRot[w] + d + 4) % 4;
-      const acts = availableActions(G, sp);
-      const ok = await ask(G, { p, title: `Rotation choisie : ${ACTION_FR[acts[0]]} + ${ACTION_FR[acts[1]]}. Valider ?`, icons: acts, wheels: [w], options: [{ v: 1, label: 'Valider', primary: true }, { v: 0, label: 'Choisir un autre sens' }] });
-      if (ok) break;
-      G.wheelsRot[w] = (G.wheelsRot[w] - d + 4) % 4;
+      sp = await ask(G, { p, title: `Meneur : placez la pile de marqueurs (tour ${G.turn + 1}/5)`, targets: Object.fromEntries(free.map(i => ['aspace:' + i, i])) });
+      // la pile se déplace tout de suite, puis on choisit une roue et un sens avec les flèches
+      const pos0 = G.markers.stackPos, placed0 = G.markers.placed.length;
+      if (G.markers.stackPos != null) G.markers.placed.push(G.markers.stackPos);
+      G.markers.stackPos = sp;
+      const targets = {};
+      for (const [w] of ACTION_SPACES[sp].w) for (const d of [1, -1]) {
+        const save = G.wheelsRot[w]; G.wheelsRot[w] = (save + d + 4) % 4; const acts = availableActions(G, sp); G.wheelsRot[w] = save;
+        targets[`wrot:${w}:${d}`] = { v: [w, d], acts };
+      }
+      let back = false;
+      for (;;) {
+        const r = await ask(G, { p, title: 'Tournez une des deux roues reliées d\'un quart de tour : cliquez une flèche', targets: Object.fromEntries(Object.entries(targets).map(([k, o]) => [k, o.v])), rot: targets, wheels: ACTION_SPACES[sp].w.map(x => x[0]), options: backOpt });
+        if (r === 'back') { back = true; break; }
+        const [w, d] = r;
+        G.wheelsRot[w] = (G.wheelsRot[w] + d + 4) % 4;
+        const acts = availableActions(G, sp);
+        const ok = await ask(G, { p, title: `Rotation choisie : ${ACTION_FR[acts[0]]} + ${ACTION_FR[acts[1]]}. Valider ?`, icons: acts, wheels: [w], options: [{ v: 1, label: 'Valider', primary: true }, { v: 0, label: 'Choisir un autre sens' }, ...backOpt] });
+        if (ok === 1) break;
+        G.wheelsRot[w] = (G.wheelsRot[w] - d + 4) % 4;
+        if (ok === 'back') { back = true; break; }
+      }
+      if (!back) break;
+      G.markers.stackPos = pos0; G.markers.placed.length = placed0; // on reprend la pile
     }
     G.avail = availableActions(G, sp);
     log(G, `${pname(G, p)} (meneur) : ${ACTION_FR[G.avail[0]]} + ${ACTION_FR[G.avail[1]]}.`);
