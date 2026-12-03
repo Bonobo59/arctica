@@ -324,10 +324,10 @@ function renderPlayers() {
 function renderPrompt() {
   const el = $('#prompt');
   const head = `<div class="status"><span class="sfull">Manche ${Math.min(G.round, 4)} · Tour ${Math.min(G.turn + 1, 5)}/5 · Meneur : ${esc(G.players[G.leader].name)}</span><span class="sshort" title="Manche · Tour">M${Math.min(G.round, 4)} · T${Math.min(G.turn + 1, 5)}/5</span></div>`;
-  el.classList.toggle('tall', !!(G.over || (pending && pending.spec && pending.spec.cards)));
   if (G.over) {
     const rows = [...G.final].sort((a, b) => b.total - a.total || b.nCards - a.nCards).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(G.players[r.p].name)}</td><td>${r.base}</td><td>${r.rel}</td><td>${r.wheels}</td><td>${r.cards}</td><td><b>${r.total}</b></td></tr>`).join('');
-    el.innerHTML = head + `<h3>Fin de partie</h3><table class="final"><tr><th></th><th>Joueur</th><th>Partie</th><th>Zone</th><th>Roues</th><th>Cartes</th><th>Total</th></tr>${rows}</table><button class="opt primary" id="goStats">📊 Statistiques détaillées</button>`;
+    const win = [...G.final].sort((a, b) => b.total - a.total)[0];
+    el.innerHTML = `<div class="qrow"><span class="q">Fin de partie — 🏆 ${esc(G.players[win.p].name)} (${win.total} PB)</span>${head}</div><div class="qextra"><table class="final"><tr><th></th><th>Joueur</th><th>Partie</th><th>Zone</th><th>Roues</th><th>Cartes</th><th>Total</th></tr>${rows}</table></div><div class="opts"><button class="opt primary" id="goStats">📊 Statistiques détaillées</button></div>`;
     $('#goStats').onclick = statsDialog;
     if (renderPrompt.statsFor !== G) { renderPrompt.statsFor = G; setTimeout(statsDialog, ANIM ? 900 : 0); }
     return;
@@ -338,7 +338,7 @@ function renderPrompt() {
   if (pending.wait && !P) { el.innerHTML = `<div class="qrow"><span class="q muted"><i>${s.title}</i></span>${head}</div>`; return; }
   if (pending.wait) { el.innerHTML = `<div class="qrow"><span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span><span class="aibadge wait">en ligne</span><span class="q muted">doit jouer… <i>${s.title}</i></span>${head}</div>`; return; }
   let h = `<div class="qrow"><span class="who" style="--pc:${P ? PLAYER_COLORS[P.color].css : '#555'}">${P ? esc(P.name) : ''}</span>${(s.icons || []).map(a => `<img class="qicon" src="img/act_${a}.webp" alt="">`).join('')}<span class="q">${s.title}</span>${head}</div>`;
-  if (s.cards) h += `<div class="qcards">${s.cards.map(r => `<img class="card zoomable tgt" data-k="asym:${r.slice(1)}" src="${hdSrc(cardSrc(r))}" data-tip="${esc(cardTip(r))}" alt="">`).join('')}</div>`;
+  if (s.cards) h += `<div class="qextra qcards">${s.cards.map(r => `<img class="card zoomable tgt" data-k="asym:${r.slice(1)}" src="${hdSrc(cardSrc(r))}" data-tip="${esc(cardTip(r))}" alt="">`).join('')}</div>`;
   if (s.targets && Object.keys(s.targets).length && !s.rot) h += `<div class="hint">${s.multi ? `Sélectionnez ${s.multi} carte(s) (${multiSel.length}/${s.multi})` : 'Cliquez un élément surligné'}</div>`;
   h += `<div class="opts ${s.boxes ? 'boxes' : ''}">`;
   (s.options || []).forEach((o, i) => { h += `<button class="opt ${s.boxes ? 'box' : ''} ${o.primary ? 'primary' : ''} ${o.icons ? 'wicon' : ''} ${o.disabled ? 'dis' : ''}" ${o.disabled ? 'disabled title="Action impossible"' : `data-opt="${i}"`}>${o.icons ? `<span class="icos">${o.icons.map(a => `<img src="img/act_${a}.webp" alt="">`).join('')}</span>` : ''}<span>${esc(o.label)}</span></button>`; });
@@ -356,8 +356,14 @@ function render() {
 // ---------- animations ----------
 function anchor(key) { return document.querySelector(`[data-a="${key}"]`) || document.querySelector(`[data-k="${key}"]`); }
 function center(el) { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; }
+// les éléments qui volent sont posés dans un calque qui suit la page : si on fait défiler pendant l'animation, ils arrivent au bon endroit
+function flyHost() {
+  document.querySelectorAll('.flyhost').forEach(h => { if (!h.childElementCount && h.dataset.t < Date.now() - 50) h.remove(); });
+  const h = document.createElement('div'); h.className = 'flyhost'; h.dataset.t = Date.now();
+  h.style.transform = `translate(${scrollX}px,${scrollY}px)`; document.body.appendChild(h); return h;
+}
 async function flyToken(html, from, to, ms = 650, sizeFrom, sizeTo) {
-  const f = document.createElement('div'); f.className = 'flyer'; f.innerHTML = html; document.body.appendChild(f);
+  const f = document.createElement('div'); f.className = 'flyer'; f.innerHTML = html; flyHost().appendChild(f);
   const [x0, y0] = from, [x1, y1] = to, k = (sizeTo || 1) / (sizeFrom || 1);
   const a = f.animate([
     { transform: `translate(${x0}px,${y0}px) translate(-50%,-50%) scale(1)` },
@@ -370,11 +376,6 @@ async function playAnim(ev) {
   const root = ev.p != null ? document.querySelector(`.pb[data-p="${ev.p}"]`) : null;
   const q = sel => (root && root.querySelector(sel)) || document.querySelector(sel);
   const anchor = key => (root && (root.querySelector(`[data-a="${key}"]`) || root.querySelector(`[data-k="${key}"]`))) || document.querySelector(`[data-a="${key}"]`) || document.querySelector(`[data-k="${key}"]`);
-  if (root && !isSolo(G) && ['wheel', 'card', 'cardback', 'draw', 'flora'].includes(ev.t)) {
-    const r = root.getBoundingClientRect();
-    if (!MOB && (r.top > innerHeight - 160 || r.bottom < 160)) { root.scrollIntoView({ block: ev.p === mySeat() ? 'nearest' : 'start' }); await sleep(120); }
-    if (!MOB && ev.p !== mySeat()) { clearTimeout(playAnim.back); playAnim.back = setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 700); }
-  }
   const P = G.players[ev.p];
   if (ev.t === 'wheel') {
     const outs = [];
@@ -399,9 +400,9 @@ async function playAnim(ev) {
     // la carte Génération de base s'envole, la carte asymétrique choisie prend sa place
     const slot = anchor(`col:${ev.col}:${Math.max(0, ev.idx)}`); if (!slot) return;
     const r = slot.getBoundingClientRect(), img = slot.tagName === 'IMG' ? slot : slot.querySelector('img'), w = r.width || 108;
-    const old = document.createElement('img'); old.src = img ? img.getAttribute('src') : cardSrc('G' + ev.col); old.className = 'flycard'; document.body.appendChild(old);
+    const old = document.createElement('img'); old.src = img ? img.getAttribute('src') : cardSrc('G' + ev.col); old.className = 'flycard'; flyHost().appendChild(old);
     slot.style.visibility = 'hidden';
-    const nw = document.createElement('img'); nw.src = hdSrc(`img/cards/A${ev.id}-front.webp`); nw.className = 'flycard'; document.body.appendChild(nw);
+    const nw = document.createElement('img'); nw.src = hdSrc(`img/cards/A${ev.id}-front.webp`); nw.className = 'flycard'; flyHost().appendChild(nw);
     const W = 250, cx = innerWidth / 2 - W / 2, cy = innerHeight / 2 - W * 477 / 303 / 2;
     nw.style.left = cx + 'px'; nw.style.top = cy + 'px'; nw.style.width = W + 'px';
     const a1 = nw.animate([{ transform: 'scale(.3) rotate(-12deg)', opacity: 0 }, { transform: 'scale(1) rotate(0deg)', opacity: 1 }], { duration: 450, easing: 'ease-out', fill: 'forwards' }).finished;
@@ -414,7 +415,7 @@ async function playAnim(ev) {
   if (ev.t === 'aaction') {
     const to = document.querySelector('[data-a="aface"]'); if (!to) return;
     const rb = to.getBoundingClientRect(), ra = { left: -140, top: rb.top - 60, width: rb.width };
-    const f = document.createElement('img'); f.src = 'img/cards/AC-back.webp'; f.className = 'flycard'; document.body.appendChild(f);
+    const f = document.createElement('img'); f.src = 'img/cards/AC-back.webp'; f.className = 'flycard'; flyHost().appendChild(f);
     await f.animate([{ left: ra.left + 'px', top: ra.top + 'px', width: ra.width + 'px' }, { left: rb.left + 'px', top: rb.top + 'px', width: rb.width + 'px' }], { duration: 380, easing: 'ease-out', fill: 'forwards' }).finished;
     await f.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 120, fill: 'forwards' }).finished;
     f.src = hdSrc(`img/cards/AC${ev.id + 1}.webp`);
@@ -423,7 +424,7 @@ async function playAnim(ev) {
   }
   if (ev.t === 'acard') {
     const b = anchor('col:A:0'); if (!b) return;
-    const rb = b.getBoundingClientRect(), f = document.createElement('img'); f.src = 'img/cards/back.webp'; f.className = 'flycard'; document.body.appendChild(f);
+    const rb = b.getBoundingClientRect(), f = document.createElement('img'); f.src = 'img/cards/back.webp'; f.className = 'flycard'; flyHost().appendChild(f);
     await f.animate([{ left: innerWidth + 30 + 'px', top: rb.top - 100 + 'px', width: '110px' }, { left: rb.left + 'px', top: rb.top + 'px', width: rb.width + 'px' }], { duration: 480, easing: 'ease-out', fill: 'forwards' }).finished;
     await f.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 120, fill: 'forwards' }).finished;
     f.src = cardSrc(ev.id); await f.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 140, fill: 'forwards' }).finished;
@@ -439,7 +440,7 @@ async function playAnim(ev) {
   if (ev.t === 'card') {
     const a = anchor(ev.from), b = anchor(ev.to); if (!a || !b) return;
     const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-    const f = document.createElement('img'); f.src = a.getAttribute('src'); f.className = 'flycard'; document.body.appendChild(f);
+    const f = document.createElement('img'); f.src = a.getAttribute('src'); f.className = 'flycard'; flyHost().appendChild(f);
     a.style.visibility = 'hidden';
     const an = f.animate([{ left: ra.left + 'px', top: ra.top + 'px', width: ra.width + 'px' }, { left: rb.left + 'px', top: rb.top + 'px', width: rb.width + 'px' }], { duration: 600, easing: 'ease-in-out', fill: 'forwards' });
     await an.finished; f.remove(); return;
@@ -480,7 +481,7 @@ async function playAnim(ev) {
   if (ev.t === 'lose') {
     const a = anchor(ev.from); if (!a) return;
     const c = center(a), sk = document.createElement('div'); sk.className = 'skull'; sk.textContent = '💀';
-    sk.style.left = c[0] + 'px'; sk.style.top = c[1] + 'px'; document.body.appendChild(sk);
+    sk.style.left = c[0] + 'px'; sk.style.top = c[1] + 'px'; flyHost().appendChild(sk);
     await sk.animate([{ transform: 'translate(-50%,-50%) scale(0)', opacity: 0 }, { transform: 'translate(-50%,-90%) scale(1.4)', opacity: 1, offset: .5 }, { transform: 'translate(-50%,-110%) scale(1)', opacity: 0 }], { duration: 520, easing: 'ease-out' }).finished;
     sk.remove();
     const to = (root && root.querySelector(`[data-a="supply:${ev.g}"]`)) || document.querySelector(`[data-view="${ev.p}"]`);
@@ -517,7 +518,7 @@ async function playAnim(ev) {
       const tab = document.querySelector(`[data-a="phand:${ev.p}"]`); if (!tab) return;
       const r = tab.getBoundingClientRect(); tw = 34; tl = r.left + r.width / 2 - tw / 2; tt = r.top - 4;
     }
-    const f = document.createElement('img'); f.src = 'img/cards/back.webp'; f.className = 'flycard'; document.body.appendChild(f);
+    const f = document.createElement('img'); f.src = 'img/cards/back.webp'; f.className = 'flycard'; flyHost().appendChild(f);
     const sw = 120, sl = innerWidth + 30, st = Math.max(70, Math.min(innerHeight - 240, tt - 120));
     await f.animate([{ left: sl + 'px', top: st + 'px', width: sw + 'px', transform: 'rotate(18deg)' }, { left: tl + 'px', top: tt + 'px', width: tw + 'px', transform: 'rotate(0deg)' }], { duration: 430, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).finished;
     if (flip && ev.id != null) {
@@ -543,14 +544,14 @@ async function playAnim(ev) {
     const el = document.querySelector('[data-a="icefloe"]'), inner = $('#boardInner'); if (!el || !inner) return;
     const ir = inner.getBoundingClientRect(), k = ir.width / BW, [bx, by] = floePos(ev.to), r = el.getBoundingClientRect();
     const tx = ir.left + bx * k - r.width / 2, ty = ir.top + by * k - r.height / 2;
-    const f = el.cloneNode(); f.style.cssText = `position:fixed;z-index:180;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;transform:none`; document.body.appendChild(f); el.style.visibility = 'hidden';
+    const f = el.cloneNode(); f.style.cssText = `position:fixed;z-index:180;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;transform:none`; flyHost().appendChild(f); el.style.visibility = 'hidden';
     await f.animate([{ left: r.left + 'px', top: r.top + 'px' }, { left: (r.left + tx) / 2 + 'px', top: Math.min(r.top, ty) - 80 + 'px', offset: .5 }, { left: tx + 'px', top: ty + 'px' }], { duration: 1100, easing: 'ease-in-out', fill: 'forwards' }).finished;
     await sleep(150); f.remove(); return;
   }
   if (ev.t === 'paycards') {
     // les cartes payées quittent la main et filent vers la défausse
     const els = ev.ids.map(id => anchor('hand:' + id)).filter(Boolean);
-    await Promise.all(els.map((el, k) => { const r = el.getBoundingClientRect(), f = document.createElement('img'); f.src = el.getAttribute('src'); f.className = 'flycard'; document.body.appendChild(f); el.style.visibility = 'hidden';
+    await Promise.all(els.map((el, k) => { const r = el.getBoundingClientRect(), f = document.createElement('img'); f.src = el.getAttribute('src'); f.className = 'flycard'; flyHost().appendChild(f); el.style.visibility = 'hidden';
       return f.animate([{ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', transform: 'rotate(0deg)', opacity: 1 }, { left: r.left + 'px', top: r.top - 50 + 'px', width: r.width + 'px', transform: 'rotate(-6deg)', opacity: 1, offset: .3 }, { left: innerWidth + 60 + 'px', top: innerHeight - 120 + 'px', width: r.width * .6 + 'px', transform: 'rotate(40deg)', opacity: 0 }], { duration: 750, delay: k * 120, easing: 'ease-in', fill: 'forwards' }).finished.then(() => f.remove()); }));
     return;
   }
@@ -571,7 +572,7 @@ async function playAnim(ev) {
       else if (e.t === 'draw') icons.push(['<img src="img/cards/back.webp" style="width:30px;border-radius:3px">', `[data-a="phand:${ev.p}"]`]);
     }
     if (!icons.length) return;
-    const pulse = document.createElement('div'); pulse.className = 'linkpulse'; pulse.style.left = mid[0] + 'px'; pulse.style.top = mid[1] + 'px'; document.body.appendChild(pulse); setTimeout(() => pulse.remove(), 700);
+    const pulse = document.createElement('div'); pulse.className = 'linkpulse'; pulse.style.left = mid[0] + 'px'; pulse.style.top = mid[1] + 'px'; flyHost().appendChild(pulse); setTimeout(() => pulse.remove(), 700);
     for (const [html, sel] of icons) { const to = document.querySelector(sel) || document.querySelector(`[data-view="${ev.p}"]`); if (to) flyToken(html, mid, center(to), 700); await sleep(150); }
     await sleep(600); return;
   }
@@ -583,7 +584,7 @@ async function playAnim(ev) {
     const stack = card.closest('.stackcol'), front = stack ? stack.querySelector('[data-k$=":0"]') || stack.lastElementChild : card, fr = front.getBoundingClientRect();
     const W = Math.round(w0 + (230 - w0) / 2), H = W * 477 / 303, cx = r0.left + r0.width / 2, cy = r0.top + Math.min(r0.height, h0) / 2;
     const tx = Math.min(innerWidth - W - 10, Math.max(10, cx - W / 2)), ty = Math.min(innerHeight - H - 10, Math.max(60, cy - H / 2));
-    const f = document.createElement('div'); f.className = 'flyback'; f.innerHTML = `<img src="${hdSrc(img.getAttribute('src'))}">`; document.body.appendChild(f);
+    const f = document.createElement('div'); f.className = 'flyback'; f.innerHTML = `<img src="${hdSrc(img.getAttribute('src'))}">`; flyHost().appendChild(f);
     card.style.visibility = 'hidden';
     await f.animate([{ left: r0.left + 'px', top: r0.top + 'px', width: w0 + 'px' }, { left: tx + 'px', top: ty + 'px', width: W + 'px' }], { duration: 420, easing: 'ease-out', fill: 'forwards' }).finished;
     await sleep(350);
@@ -601,7 +602,7 @@ async function playAnim(ev) {
     // décompte final : PV de chaque carte, puis de chaque ressource libérée, puis de chaque paire de jetons sur les roues
     const P2 = G.players[ev.p], to = document.querySelector(`[data-a="pv:${ev.p}"]`); if (!to || !root) return;
     const tc = center(to), shot = async (el, label) => { if (!el) return; const c = center(el); el.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.6) drop-shadow(0 0 8px #ffd54f)' }, { filter: 'brightness(1)' }], { duration: 400 }); flyToken(`<span class="pvb sm"><b>${label}</b></span>`, c, tc, 600); await sleep(170); };
-    if (!MOB) root.scrollIntoView({ block: 'nearest' }); await sleep(150);
+    await sleep(150);
     if (P2.automa) {
       for (let i = 0; i < P2.acol.length; i++) { const id = P2.acol[i]; if (typeof id === 'number' && CARD[id].vp) await shot(root.querySelector(`[data-k="col:A:${i}"]`), CARD[id].vp); }
     } else {
@@ -611,7 +612,7 @@ async function playAnim(ev) {
       const toks = []; for (const col of ['L', 'S']) P2.wheels[col].forEach((t, i) => { if (t) toks.push(root.querySelector(`[data-a="wslot:${col}:${i}"]`)); });
       for (let k = 0; k + 1 < toks.length; k += 2) await shot(toks[k + 1], 1);
     }
-    await sleep(500); if (!isSolo(G) && !MOB) window.scrollTo({ top: 0, behavior: 'smooth' }); return;
+    await sleep(500); return;
   }
   if (ev.t === 'cardback') {
     const card = anchor(`col:${ev.col}:${ev.idx}`); if (!card) return;
@@ -621,7 +622,7 @@ async function playAnim(ev) {
     const W = Math.round(w0 + Math.max(0, 230 - w0) / 4), H = W * 477 / 303, cx = r0.left + r0.width / 2, cy = r0.top + Math.min(r0.height, h0) / 2;
     const f = document.createElement('div'); f.className = 'flyback ' + ev.kind;
     f.innerHTML = `<img src="${hdSrc(img.getAttribute('src'))}"><span class="hl"></span>`;
-    document.body.appendChild(f);
+    flyHost().appendChild(f);
     const startTop = card.classList.contains('banner') ? r0.top : r0.top;
     card.style.visibility = 'hidden';
     const tx = Math.min(innerWidth - W - 10, Math.max(10, cx - W / 2)), ty = Math.min(innerHeight - H - 10, Math.max(60, cy - H / 2));
@@ -725,8 +726,8 @@ function startGame(opts) { if (NETG) netQuit(true); G = newGame(opts); save(); H
 const CRAD = 722, CD = 2 * CRAD;
 function fitBoard() {
   if (MOB) return mobFit();
-  const wrap = $('#boardWrap'), w = wrap.clientWidth, h = Math.max(420, window.innerHeight - ($('header').offsetHeight || 46) - Math.max(100, $('#promptbar').offsetHeight || 0) - 18);
-  const side = Math.min(w, h), s = side * 0.99 / CD * boardZoom, off = (BW - CD) / 2 * s;
+  const wrap = $('#boardWrap'), w = wrap.clientWidth, h = Math.max(420, window.innerHeight - ($('header').offsetHeight || 46) - ($('#promptbar').offsetHeight || 112) - 8);
+  const side = Math.min(w, h), s = side / CD * boardZoom, off = (BW - CD) / 2 * s;
   const inner = $('#boardInner');
   inner.style.transform = `scale(${s})`; inner.style.left = Math.max(0, (w - CD * s) / 2) - off + 'px'; inner.style.top = Math.max(0, (side - CD * s) / 2) - off + 'px';
   wrap.style.height = Math.max(side, CD * s) + 'px';
