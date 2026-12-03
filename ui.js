@@ -169,7 +169,7 @@ function renderBoard() {
         const [x0, y0] = P(a0, R), [x1, y1] = P(a1, R), t = a1 * Math.PI / 180, tx = d > 0 ? Math.cos(t) : -Math.cos(t), ty = d > 0 ? Math.sin(t) : -Math.sin(t);
         const nx = -ty, ny = tx, hx = x1 + tx * 22, hy = y1 + ty * 22;
         h += `<g class="rot tgt" data-k="${k}"><title>${esc(`${d > 0 ? 'Sens horaire' : 'Sens antihoraire'} → ${ACTION_FR[o.acts[0]]} + ${ACTION_FR[o.acts[1]]}`)}</title>
-          <path class="hit" d="M${x0} ${y0} A${R} ${R} 0 0 ${d > 0 ? 1 : 0} ${x1} ${y1}"/>
+          <path class="hit" d="M110 110 L${P(d > 0 ? 2 : 358, 120).join(' ')} A120 120 0 0 ${d > 0 ? 1 : 0} ${P(d > 0 ? 178 : 182, 120).join(' ')} Z"/>
           <path class="arc" d="M${x0} ${y0} A${R} ${R} 0 0 ${d > 0 ? 1 : 0} ${x1} ${y1}"/>
           <path class="head" d="M${hx} ${hy} L${x1 + nx * 16} ${y1 + ny * 16} L${x1 - nx * 16} ${y1 - ny * 16} Z"/></g>`;
       }
@@ -220,6 +220,7 @@ function renderBoard() {
   }
   prevRot = G.wheelsRot.slice(); prevStack = G.markers.stackPos;
 }
+const LEAD_ICON = '<img class="leadic" src="img/chip_turq.webp" alt="Meneur" title="Meneur (jeton de la pile d\u2019actions)">';
 const MAJ_POS = { eagle: 'tl', bear: 'tr', lynx: 'br' };
 function acardTip(i) { const c = AUTOMA_CARDS[i]; return `Carte Action de l'Automa n°${i + 1}\nPile : avance de ${c.n} case${c.n > 1 ? 's' : ''} (sens horaire, cases occupées sautées)\nRoue : ${c.up ? 'celle du haut ↑' : 'celle du bas ↓'}, sens ${c.cw ? 'horaire' : 'antihoraire'}${c.block ? '\nIcône : quand vous êtes meneur, l\u2019Automa ne peut pas faire Faune' : ''}${c.bonus ? '\nBonus : ' + (c.bonus === 'repro' ? 'Reproduction' : 'Colonie') : ''}`; }
 function renderMaj() {
@@ -234,7 +235,7 @@ function renderMaj() {
     return `<div class="majbox ${MAJ_POS[r]} r-${r}" data-maj="${r}" title="${esc(`Majorité ${REGION_FR[r]} en fin de manche ${R}` + (order.length ? ' — ' + order.map(q => `${G.players[q].name} : ${cnt[q]} jeton(s) → ${pts[q]} PB`).join(', ') : ''))}">
       <img class="mreg" src="img/reg_${r}.webp" alt="${REGION_FR[r]}">
       ${cols.map((c, k) => `<span class="mcol"><span class="pvb sm ${c.tie ? 'tie' : ''}" data-a="majpv:${r}:${k}"><b>${c.v}</b></span>${c.q != null ? blankToken(G.players[c.q].color, cnt[c.q], 26) : '<span class="mslot"></span>'}</span>`).join('')}</div>`;
-  }).join('') + (isSolo(G) ? `<div class="abox bl" title="Carte Action de l'Automa">${G.acard != null ? `<img class="zoomable aface" data-a="aface" src="img/cards/AC${G.acard + 1}.webp" data-tip="${esc(acardTip(G.acard))}" alt="">` : '<span class="aface empty" data-a="aface"></span>'}</div>` : '');
+  }).join('') + REGIONS.filter(r => !regs.includes(r)).map(r => `<div class="majbox nomaj ${MAJ_POS[r]} r-${r}"><img class="mreg" src="img/reg_${r}.webp" alt="${REGION_FR[r]}"><span class="nomajt">Pas de majorité ni d\u2019événements sur cette région</span></div>`).join('') + (isSolo(G) ? `<div class="abox bl" title="Carte Action de l'Automa">${G.acard != null ? `<img class="zoomable aface" data-a="aface" src="img/cards/AC${G.acard + 1}.webp" data-tip="${esc(acardTip(G.acard))}" alt="">` : '<span class="aface empty" data-a="aface"></span>'}</div>` : '');
 }
 function blankToken(color, n, size = 46) {
   const cell = 1234 / 5, s = size / cell, col = PLAYER_COLORS[color].row + 1;
@@ -305,7 +306,7 @@ function boardOrder() { const me = mySeat(); return [me, ...G.players.map((_, i)
 function statBox(p) {
   const P = G.players[p], rel = GROUPS.filter(g => P.release[g] > 0);
   return `<button class="pstat ${pending && pending.spec.p === p ? 'act' : ''}" data-view="${p}" style="--pc:${PLAYER_COLORS[P.color].css}">
-    <span class="psn">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''}</span><span class="pvscore" data-a="pv:${p}" title="Points de biodiversité"><b>${P.bp}</b></span>
+    <span class="psn">${G.leader === p && !G.over ? LEAD_ICON : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''}</span><span class="pvscore" data-a="pv:${p}" title="Points de biodiversité"><b>${P.bp}</b></span>
     <span class="psrow"><span class="psrel" title="Zone de libération">${rel.map(g => `<i title="${GROUP_FR[g]}">${tokenImg(P.color, g, 24)}<b>${P.release[g]}</b></i>`).join('')}${P.rflora ? `<i title="Flore">${tokenImg(P.color, 'flora', 24)}<b>${P.rflora}</b></i>` : ''}</span>
     ${P.automa ? `<i class="psi" data-a="phand:${p}" title="Cartes dans la colonne de l'Automa"><img src="img/ic_hand.webp" alt=""><b>${P.acol.length}</b></i>` : `<i class="psi" data-a="phand:${p}" title="Cartes en main"><img src="img/ic_hand.webp" alt=""><b>${P.hand.length}</b></i>`}<i class="psi" title="Animaux en danger dans les colonnes"><img src="img/badge_end.webp" alt=""><b>${badgeCount(G, p, 'end')}</b></i></span></button>`;
 }
@@ -314,7 +315,7 @@ function renderPlayers() {
   const me = mySeat();
   $('#parea').innerHTML = boardOrder().map(p => {
     const P = G.players[p];
-    return `<div class="pb ${p === me ? 'me' : 'opp'}" data-p="${p}">${p === me ? '' : `<div class="pbhead" style="--pc:${PLAYER_COLORS[P.color].css}">${G.leader === p && !G.over ? '👑 ' : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''} <span class="pvscore"><b>${P.bp}</b></span></div>`}${renderPlayer(p)}</div>`;
+    return `<div class="pb ${p === me ? 'me' : 'opp'}" data-p="${p}">${p === me ? '' : `<div class="pbhead" style="--pc:${PLAYER_COLORS[P.color].css}">${G.leader === p && !G.over ? LEAD_ICON : ''}${esc(P.name)}${P.ai ? ' <small class="aitag">IA</small>' : ''} <span class="pvscore"><b>${P.bp}</b></span></div>`}${renderPlayer(p)}</div>`;
   }).join('');
   RP = null;
 }
@@ -340,6 +341,8 @@ function renderPrompt() {
   if (s.cards) h += `<div class="qcards">${s.cards.map(r => `<img class="card zoomable tgt" data-k="asym:${r.slice(1)}" src="${hdSrc(cardSrc(r))}" data-tip="${esc(cardTip(r))}" alt="">`).join('')}</div>`;
   if (s.targets && Object.keys(s.targets).length && !s.rot) h += `<div class="hint">${s.multi ? `Sélectionnez ${s.multi} carte(s) (${multiSel.length}/${s.multi})` : 'Cliquez un élément surligné'}</div>`;
   h += `<div class="opts ${s.boxes ? 'boxes' : ''}">`;
+  // rotation des roues : un bouton par flèche, plus facile à toucher que les flèches sur la carte
+  if (s.rot) for (const [k, o] of Object.entries(s.rot)) h += `<button class="opt box wicon tgt rotopt" data-k="${k}"><span class="icos">${o.acts.map(a => `<img src="img/act_${a}.webp" alt="">`).join('')}</span><span>${o.v[1] > 0 ? '↻' : '↺'} ${o.acts.map(a => ACTION_FR[a]).join(' + ')}</span></button>`;
   (s.options || []).forEach((o, i) => { h += `<button class="opt ${s.boxes ? 'box' : ''} ${o.primary ? 'primary' : ''} ${o.icons ? 'wicon' : ''} ${o.disabled ? 'dis' : ''}" ${o.disabled ? 'disabled title="Action impossible"' : `data-opt="${i}"`}>${o.icons ? `<span class="icos">${o.icons.map(a => `<img src="img/act_${a}.webp" alt="">`).join('')}</span>` : ''}<span>${esc(o.label)}</span></button>`; });
   el.innerHTML = h + `</div>`;
 }

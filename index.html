@@ -39,7 +39,8 @@
   .opt.box .icos img { height:34px; }
   .rotsvg { position:absolute; width:220px; height:220px; overflow:visible; z-index:6; pointer-events:none; }
   .rotsvg .rot { pointer-events:auto; cursor:pointer; }
-  .rotsvg .hit { fill:none; stroke:transparent; stroke-width:40; }
+  .rotsvg .hit { fill:rgba(255,255,255,.001); stroke:none; }
+  .rotsvg .rot:hover .hit, .rotsvg .rot:active .hit { fill:rgba(255,176,46,.18); }
   .rotsvg .arc { fill:none; stroke:var(--hot); stroke-width:13; stroke-linecap:round; filter:drop-shadow(0 2px 3px #0008); }
   .rotsvg .head { fill:var(--hot); stroke:#fff; stroke-width:3; stroke-linejoin:round; }
   .rotsvg .rot:hover .arc { stroke:#ffb02e; } .rotsvg .rot:hover .head { fill:#ffb02e; }
@@ -432,6 +433,9 @@
   body.mob #prompt:not(.tall) .opt.box .icos img { height:20px; }
   body.mob .sfull { display:none; } body.mob .sshort { display:inline; }
   .icefloe { position:absolute; width:64px; height:58px; pointer-events:auto; filter:drop-shadow(0 2px 3px #0008); }
+  .leadic { width:1.15em; height:1.15em; vertical-align:-0.2em; margin-right:4px; filter:drop-shadow(0 1px 1px #0006); }
+  .majbox.nomaj { display:flex; align-items:center; gap:6px; opacity:.85; }
+  .majbox.nomaj .nomajt { font-size:11px; line-height:1.2; color:#4a5a66; max-width:120px; font-style:italic; }
 </style>
 </head>
 <body>
