@@ -176,6 +176,8 @@
   .mtok, .rtok { position:absolute; display:block; filter:drop-shadow(0 2px 2px #0008); line-height:0; }
   .tok { display:inline-block; vertical-align:middle; background-repeat:no-repeat; }
   .tgt { cursor:pointer; }
+  .mspace.prevtgt { box-shadow:0 0 0 5px var(--hot), 0 0 18px 6px #ffb300; background:rgba(255,200,0,.25); animation:pulse 1.2s infinite; pointer-events:none; }
+  .mspace.shared.prevtgt { box-shadow:none !important; background:transparent !important; }
   .mspace.tgt, .aspace.tgt { box-shadow:0 0 0 5px var(--hot), 0 0 18px 6px #ffb300; background:rgba(255,200,0,.25); animation:pulse 1.2s infinite; }
   .mtok.tgt, .rtok.tgt, .wslot.tgt, .rel.tgt { outline:4px solid var(--hot); outline-offset:1px; border-radius:50%; animation:pulse 1.2s infinite; }
   @keyframes pulse { 50% { filter:brightness(1.3); } }
@@ -433,7 +435,7 @@
   body.mob #prompt .opt.box .icos img { height:20px; }
   body.mob .sfull { display:none; } body.mob .sshort { display:inline; }
   .icefloe { position:absolute; width:64px; height:58px; pointer-events:auto; filter:drop-shadow(0 2px 3px #0008); }
-  .leadic { width:1.15em; height:1.15em; vertical-align:-0.2em; margin-right:4px; filter:drop-shadow(0 1px 1px #0006); }
+  .leadic { width:2.3em; height:2.3em; vertical-align:-0.75em; margin:-.45em 6px -.45em 0; filter:drop-shadow(0 1px 1px #0006); }
   .majbox.nomaj { display:flex; align-items:center; gap:6px; opacity:.85; }
   .majbox.nomaj .nomajt { font-size:11px; line-height:1.2; color:#4a5a66; max-width:120px; font-style:italic; }
   .flyhost { position:absolute; left:0; top:0; width:0; height:0; z-index:200; pointer-events:none; overflow:visible; }

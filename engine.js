@@ -143,12 +143,12 @@ function newGame(opts) {
 }
 
 // ---------- primitives joueur ----------
-async function drawCards(G, p, n) {
+async function drawCards(G, p, n, quiet) {
   const P = G.players[p]; let got = 0;
   for (let i = 0; i < n; i++) {
     if (P.hand.length >= 10) break;
     if (!G.deck.length) { if (!G.discard.length) break; G.deck = shuffle(G, G.discard); G.discard = []; log(G, 'La défausse est mélangée pour reformer la pioche.'); }
-    await UI.anim(G, { t: 'draw', p, id: G.deck[G.deck.length - 1] });
+    if (!quiet) await UI.anim(G, { t: 'draw', p, id: G.deck[G.deck.length - 1] });
     P.hand.push(G.deck.pop()); got++; ST(G, p).drawn++;
     if (!G._sim && UI.hidden) UI.hidden(G, p); // information cachée révélée : plus d'annulation possible
   }
@@ -237,8 +237,8 @@ async function runEffects0(G, p, effs, ctx) {
       case 'token': if (ctx.card) { if (addFauna(G, p, CARD[ctx.card].col, CARD[ctx.card].group)) log(G, `${pname(G, p)} ajoute un jeton ${GROUP_FR[CARD[ctx.card].group]} à sa roue.`); } break;
       case 'wheel': await clickWheels(G, p, e.n); break;
       case 'flora': { let k = 0; for (let i = 0; i < e.n; i++) { const w = P.wheels.L, j = w.findIndex((x, q) => q >= 1 && !x); if (j > 0 && G.flora > 0) await UI.anim(G, { t: 'flora', p, slot: `wslot:L:${j}` }); if (addFlora(G, p)) k++; } log(G, `${pname(G, p)} place ${k} flore${k < e.n ? ` (sur ${e.n})` : ''}.`); break; }
-      case 'draw': await drawCards(G, p, e.n); break;
-      case 'bp': if (e.n > 0) await UI.anim(G, { t: 'pvgain', p, n: e.n, from: ctx.from }); gainBP(G, p, e.n); break;
+      case 'draw': await drawCards(G, p, e.n, ctx.quiet); break;
+      case 'bp': if (e.n > 0 && !ctx.quiet) await UI.anim(G, { t: 'pvgain', p, n: e.n, from: ctx.from }); gainBP(G, p, e.n); break;
       case 'mig': await doMigration(G, p, e.n); break;
       case 'act': await activateColumn(G, p, e.col, ctx); break;
       case 'rep': {
@@ -351,7 +351,9 @@ async function devour(G, p, ctx) {
   const P = G.players[p], g = ctx.card ? CARD[ctx.card].group : null; if (!g) return;
   const opts = GROUPS.filter(x => x !== g && P.release[x] > 0);
   if (!opts.length) { log(G, `${pname(G, p)} n'a aucune proie dans sa zone de libération.`); return; }
-  const v = await ask(G, { p, title: `Prédateur (${CARD[ctx.card].fr}) : dévorer quel jeton ?`, targets: Object.fromEntries(opts.map(x => ['release:' + x, x])), options: [...opts.map(x => ({ v: x, label: GROUP_FR[x] })), { v: null, label: 'Ne pas dévorer' }] });
+  if (P.supply[g] <= 0) { log(G, `${pname(G, p)} n'a plus de ${GROUP_FR[g]} en réserve : dévorer ne rapporterait rien.`); return; }
+  const gain = Math.min(2, P.supply[g]);
+  const v = await ask(G, { p, title: `Prédateur (${CARD[ctx.card].fr}) : dévorer quel jeton ? (vous gagnez ${gain} ${GROUP_FR[g]} de votre réserve)`, targets: Object.fromEntries(opts.map(x => ['release:' + x, x])), options: [...opts.map(x => ({ v: x, label: GROUP_FR[x] })), { v: null, label: 'Ne pas dévorer' }] });
   if (!v) return;
   await UI.anim(G, { t: 'lose', p, g: v, from: 'release:' + v });
   P.release[v]--; P.supply[v]++;
@@ -488,7 +490,7 @@ async function placeToken(G, p, g, sid) {
   await UI.anim(G, { t: 'fly', p, g, from: 'release:' + g, to: 'space:' + sid });
   P.release[g]--; (G.map.tokens[sid] = G.map.tokens[sid] || []).push({ p, g });
   log(G, `${pname(G, p)} place un ${GROUP_FR[g]} en ${REGION_FR[sp.region]} (sous-région ${sp.sub}).`);
-  await runEffects(G, p, bonusToEffects(sp.b), { src: 'colony' });
+  await runEffects(G, p, bonusToEffects(sp.b), { src: 'colony', from: 'space:' + sid });
   for (const L of M.adj[sid]) {
     const other = L.a === sid ? L.b : L.a;
     const ot = G.map.tokens[other]; if (!ot || !ot.length || M.spaces[other].shared) continue;
@@ -498,8 +500,8 @@ async function placeToken(G, p, g, sid) {
     await UI.anim(G, { t: 'gain', p, from: [sid, other], effs: G.players.length === 2 ? [{ t: 'bp', n: 1 }, ...be] : be });
     if (q !== p && be.length) await UI.anim(G, { t: 'gain', p: q, from: [sid, other], effs: G.players[q].automa ? be.filter(e => e.t === 'bp') : be });
     if (G.players.length === 2) gainBP(G, p, 1, 'connexion à 2 joueurs', 'colony');
-    await runEffects(G, p, be, { src: 'colony' });
-    if (q !== p) await runEffects(G, q, bonusToEffects(L.bonus).filter(e => !G.players[q].automa || e.t === 'bp'), { src: 'colony' });
+    await runEffects(G, p, be, { src: 'colony', quiet: true });
+    if (q !== p) await runEffects(G, q, bonusToEffects(L.bonus).filter(e => !G.players[q].automa || e.t === 'bp'), { src: 'colony', quiet: true });
   }
 }
 

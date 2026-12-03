@@ -50,6 +50,7 @@ const UI = {
     if (HIST.length - 1 < UNDO_FLOOR) return;
     const v = await UI.ask(G, { p, title: 'Fin de votre tour : validez-le, ou annulez pour le rejouer', options: [{ v: 'ok', label: '✔ Valider le tour', primary: true }, { v: 'undo', label: '↶ Annuler mon tour' }] });
     if (v === 'undo') { G = JSON.parse(HIST[HIST.length - 1]); prevRot = null; prevStack = null; throw new UndoSignal(); }
+    UNDO_LATER = null; UNDO_FLOOR = HIST.length; STEP_FLOOR = STEPANS.length; // tour validé : définitif
   },
   simulCollect(Gs, order) {
     if (NETG) return typeof netSimulCollect === 'function' ? netSimulCollect(Gs, order) : null;
@@ -60,6 +61,7 @@ const UI = {
 function answer(v) { if (!pending) return; if (pending.net) return netAnswer(v); const pd = pending, r = pd.resolve; pending = null; if (!pd.local) { STEPANS.push({ v, h: !pd.ai }); AI.record(v); } r(v); }
 const AI_DELAY = 550;
 let SIXHL = null; // sous-région révélée par le Sixième sens
+let RELPREV = null; // aperçu des emplacements d'un groupe de la zone de libération (survol / appui long)
 let RP = null; // plateau joueur en cours de rendu (les cibles ne s'affichent que sur celui du joueur qui choisit)
 function tgt(key) { if (!pending || pending.ai || pending.wait || !key) return null; if (RP != null && pending.spec.p != null && RP !== pending.spec.p) return null; const T = pending.spec.targets || {}; return key in T ? { v: T[key] } : null; }
 
@@ -184,9 +186,10 @@ function renderBoard() {
   // espaces + jetons
   for (const sp of Object.values(M.spaces)) {
     const x = BC + sp.bx, y = BC + sp.by, t = tgt('space:' + sp.id), toks = G.map.tokens[sp.id] || [];
+    const pv = !t && RELPREV && sp.g.includes(RELPREV.g) && spaceFree(G, sp) && canAffordCost(G, RELPREV.p, sp.cost);
     const hl = pending && pending.spec.highlight === 'space:' + sp.id, R = sp.shared ? 44 : TOK_MAP / 2;
-    if (sp.shared && (t || hl) && SHARED_MASK[sp.id]) { const [mx, my, mw, mh] = SHARED_MASK[sp.id], src = `img/sh/${sp.id.replace(/\|/g, '_')}.png`; h += `<div class="shm" style="left:${mx}px;top:${my}px;width:${mw}px;height:${mh}px;-webkit-mask-image:url(${src});mask-image:url(${src})"></div>`; }
-    h += `<div class="mspace ${sp.shared ? 'shared' : ''} ${t ? 'tgt' : ''} ${hl ? 'hl' : ''}" data-k="space:${sp.id}" style="left:${x - R}px;top:${y - R}px;width:${2 * R}px;height:${2 * R}px" title="${esc(`${REGION_FR[sp.region]} – sous-région ${sp.sub}\n${sp.g.map(g => GROUP_FR[g]).join(' / ')}${sp.shared ? ' (espace partagé)' : ''}\nBonus : ${bonusText(sp.b) || 'aucun'}${sp.cost ? '\nCoût : défausser ' + sp.cost[2] + (sp.cost[1] === 'c' ? ' carte' : ' flore') : ''}`)}">`;
+    if (sp.shared && (t || hl || pv) && SHARED_MASK[sp.id]) { const [mx, my, mw, mh] = SHARED_MASK[sp.id], src = `img/sh/${sp.id.replace(/\|/g, '_')}.png`; h += `<div class="shm" style="left:${mx}px;top:${my}px;width:${mw}px;height:${mh}px;-webkit-mask-image:url(${src});mask-image:url(${src})"></div>`; }
+    h += `<div class="mspace ${sp.shared ? 'shared' : ''} ${t ? 'tgt' : ''} ${pv ? 'prevtgt' : ''} ${hl ? 'hl' : ''}" data-k="space:${sp.id}" style="left:${x - R}px;top:${y - R}px;width:${2 * R}px;height:${2 * R}px" title="${esc(`${REGION_FR[sp.region]} – sous-région ${sp.sub}\n${sp.g.map(g => GROUP_FR[g]).join(' / ')}${sp.shared ? ' (espace partagé)' : ''}\nBonus : ${bonusText(sp.b) || 'aucun'}${sp.cost ? '\nCoût : défausser ' + sp.cost[2] + (sp.cost[1] === 'c' ? ' carte' : ' flore') : ''}`)}">`;
     toks.forEach((tk, i) => {
       const off = sp.shared ? [[-22, -22], [22, -22], [-22, 22], [22, 22], [0, 0], [-44, 0], [44, 0], [0, -44], [0, 44]][i % 9] : [0, 0];
       const sz = TOK_MAP, tt = tgt(`maptok:${sp.id}:${i}`);
@@ -676,6 +679,21 @@ document.addEventListener('mouseover', e => {
   }, 750);
 });
 document.addEventListener('mouseover', e => { if (Date.now() - LAST_TOUCH < 1200) return; const t = e.target.closest && e.target.closest('[data-six]'); if (t && G) { SIXHL = t.dataset.six.split(':').map((x, i) => i ? +x : x); renderBoard2(); } });
+// survol d'un groupe de la zone de libération : emplacements possibles sur la carte, comme pendant une colonisation
+function relPrevKey(el) {
+  const g = el.dataset.k.slice(8), holder = el.closest('[data-p]'), p = holder ? +holder.dataset.p : (RP != null ? RP : 0);
+  if (!G || !G.players[p] || !G.players[p].release || !(G.players[p].release[g] > 0)) return null;
+  if (pending && pending.spec.targets && Object.keys(pending.spec.targets).some(k => k.startsWith('space:'))) return null; // colonisation en cours : déjà affiché
+  return { p, g };
+}
+function setRelPrev(v) { const a = RELPREV ? RELPREV.p + RELPREV.g : '', b = v ? v.p + v.g : ''; if (a === b) return; RELPREV = v; renderBoard2(); }
+document.addEventListener('mouseover', e => { if (Date.now() - LAST_TOUCH < 1200) return; const t = e.target.closest && e.target.closest('.rel[data-k^="release:"]'); if (t) setRelPrev(relPrevKey(t)); });
+document.addEventListener('mouseout', e => { const t = e.target.closest && e.target.closest('.rel[data-k^="release:"]'); if (t && !(e.relatedTarget && t.contains(e.relatedTarget))) setRelPrev(null); });
+(() => { let tm = null;
+  document.addEventListener('touchstart', e => { clearTimeout(tm); const t = e.touches.length === 1 && e.target.closest && e.target.closest('.rel[data-k^="release:"]'); if (!t) return; tm = setTimeout(() => { const v = relPrevKey(t); if (v) { LONGP = Date.now(); setRelPrev(v); } }, 380); }, { passive: true });
+  const end = () => { clearTimeout(tm); tm = null; if (RELPREV) { LONGP = Date.now(); setRelPrev(null); } };
+  document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+})();
 document.addEventListener('mouseout', e => { const t = e.target.closest && e.target.closest('[data-six]'); if (t && G && SIXHL) { SIXHL = null; renderBoard2(); } });
 document.addEventListener('mouseout', e => { if (e.target.closest && e.target.closest('.zoomable')) { clearTimeout(zoomT); $('#zoom').classList.remove('on'); } });
 document.addEventListener('mousedown', () => { if (Date.now() - LAST_TOUCH < 1200) return; clearTimeout(zoomT); const z = $('#zoom'); if (z) z.classList.remove('on'); });
@@ -747,7 +765,9 @@ async function localSimulCollect(Gr, order) {
   if (Gr !== G) return null;
   const S = JSON.stringify(Gr), got = {}, saveAI = [AI.snap, AI.answers.slice()];
   for (const p of order) { const P = Gr.players[p]; if (P.ai || P.automa) continue; const r = await specHuman(null, Gr, S, p, order); got[p] = r.rec; }
-  G = Gr; pending = null; AI.snap = saveAI[0]; AI.answers = saveAI[1]; render();
+  G = Gr; pending = null; AI.snap = saveAI[0]; AI.answers = saveAI[1];
+  // tour validé : pendant la résolution on ne peut plus revenir en arrière (sinon tout le tour serait rejoué)
+  UNDO_LATER = null; UNDO_FLOOR = HIST.length; STEP_FLOOR = STEPANS.length; render();
   return got;
 }
 function startGame(opts) { if (NETG) netQuit(true); G = newGame(opts); save(); HIST = []; HISTH = []; UNDO_FLOOR = 0; viewP = 0; prevRot = null; prevStack = null; if (!abortPending()) mainLoop(); }
@@ -811,6 +831,7 @@ function showZoomTouch(el) {
   let t = null, sx = 0, sy = 0, held = false;
   document.addEventListener('touchstart', e => {
     LAST_TOUCH = Date.now(); held = false; clearTimeout(t); if (e.touches.length !== 1) return;
+    if (e.target.closest && e.target.closest('.rel[data-k^="release:"]')) return; // appui long = aperçu des emplacements
     const el = e.target.closest && e.target.closest('.zoomable,[title],[data-tip]'); if (!el) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
     t = setTimeout(() => { held = true; LONGP = Date.now(); showZoomTouch(el); }, 480);
