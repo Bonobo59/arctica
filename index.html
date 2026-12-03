@@ -422,7 +422,7 @@
   body.mob dialog { max-width:96vw; padding:12px; }
   .sshort { display:none; }
   /* mobile : bandeau flottant de hauteur fixe */
-  body.mob #prompt { position:relative; height:80px; padding:5px 8px 5px; overflow:hidden; display:flex; flex-direction:column; }
+  body.mob #prompt { position:relative; height:80px; padding:5px 8px 5px; overflow:visible; display:flex; flex-direction:column; }
   body.mob #prompt .qrow { flex-wrap:wrap; align-items:center; gap:2px 6px; min-height:0; }
   body.mob #prompt .status { position:absolute; right:8px; top:6px; font-size:10px; opacity:.85; }
   body.mob #prompt .who, body.mob #prompt .qicon, body.mob #prompt .aibadge { display:none !important; }
@@ -436,6 +436,7 @@
   body.mob .sfull { display:none; } body.mob .sshort { display:inline; }
   .icefloe { position:absolute; width:64px; height:58px; pointer-events:auto; filter:drop-shadow(0 2px 3px #0008); }
   .leadic { width:2.3em; height:2.3em; vertical-align:-0.75em; margin:-.45em 6px -.45em 0; filter:drop-shadow(0 1px 1px #0006); }
+  body.mob .leadic { width:1.7em; height:1.7em; vertical-align:-0.45em; margin:0 4px 0 0; }
   .majbox.nomaj { display:flex; align-items:center; gap:6px; opacity:.85; }
   .majbox.nomaj .nomajt { font-size:11px; line-height:1.2; color:#4a5a66; max-width:120px; font-style:italic; }
   .flyhost { position:absolute; left:0; top:0; width:0; height:0; z-index:200; pointer-events:none; overflow:visible; }

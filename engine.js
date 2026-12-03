@@ -543,7 +543,7 @@ async function step0(G) {
     const P = G.players[p];
     if (isSolo(G) && !G.soloReady) { G.soloReady = true; await soloSetup(G); }
     if (G.opts.advanced) {
-      await drawCards(G, p, 8);
+      await drawCards(G, p, 8, true);
       if (G.opts.asym && G.asymDeck && G.asymDeck.length) {
         const three = G.asymDeck.splice(0, 3);
         const id = await ask(G, { p, kind: 'asym', title: 'Générations asymétriques : choisissez 1 carte Génération parmi ces 3', cards: three.map(i => 'A' + i), targets: Object.fromEntries(three.map(i => ['asym:' + i, i])) });
@@ -552,7 +552,7 @@ async function step0(G) {
         log(G, `${pname(G, p)} prend une Génération ${ASYM[id].col === 'L' ? 'longue' : 'courte'} asymétrique (n°${id}).`);
       }
       let ok = P.hand.filter(id => !CARD[id].pre.length && P.hand.length - 1 >= CARD[id].cost);
-      while (!ok.length) { G.discard.push(...P.hand.splice(0)); await drawCards(G, p, 8); ok = P.hand.filter(id => !CARD[id].pre.length && P.hand.length - 1 >= CARD[id].cost); }
+      while (!ok.length) { G.discard.push(...P.hand.splice(0)); await drawCards(G, p, 8, true); ok = P.hand.filter(id => !CARD[id].pre.length && P.hand.length - 1 >= CARD[id].cost); }
       for (;;) {
         const id = await ask(G, { p, title: 'Mise en place avancée : cliquez votre première carte Faune', targets: Object.fromEntries(ok.map(x => ['hand:' + x, x])) });
         const cc = CARD[id], idx = P.hand.indexOf(id);
@@ -566,7 +566,7 @@ async function step0(G) {
         }
         await discardCards(G, p, disc); P.startCard = id; break;
       }
-    } else await drawCards(G, p, 5);
+    } else await drawCards(G, p, 5, true);
     const c = CARD[P.startCard];
     if (!G.opts.advanced) P.cols[c.col].unshift(c.id);
     const six = G.ring.ice.indexOf(6);
