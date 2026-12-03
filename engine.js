@@ -590,7 +590,7 @@ async function step0(G) {
       targets[`wrot:${w}:${d}`] = { v: [w, d], acts };
     }
     for (;;) {
-      const [w, d] = await ask(G, { p, title: 'Tournez une des deux roues reliées d\'un quart de tour : cliquez une flèche ou un bouton', targets: Object.fromEntries(Object.entries(targets).map(([k, o]) => [k, o.v])), rot: targets, wheels: ACTION_SPACES[sp].w.map(x => x[0]) });
+      const [w, d] = await ask(G, { p, title: 'Tournez une des deux roues reliées d\'un quart de tour : cliquez une flèche', targets: Object.fromEntries(Object.entries(targets).map(([k, o]) => [k, o.v])), rot: targets, wheels: ACTION_SPACES[sp].w.map(x => x[0]) });
       G.wheelsRot[w] = (G.wheelsRot[w] + d + 4) % 4;
       const acts = availableActions(G, sp);
       const ok = await ask(G, { p, title: `Rotation choisie : ${ACTION_FR[acts[0]]} + ${ACTION_FR[acts[1]]}. Valider ?`, icons: acts, wheels: [w], options: [{ v: 1, label: 'Valider', primary: true }, { v: 0, label: 'Choisir un autre sens' }] });

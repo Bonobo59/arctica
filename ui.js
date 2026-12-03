@@ -341,8 +341,6 @@ function renderPrompt() {
   if (s.cards) h += `<div class="qcards">${s.cards.map(r => `<img class="card zoomable tgt" data-k="asym:${r.slice(1)}" src="${hdSrc(cardSrc(r))}" data-tip="${esc(cardTip(r))}" alt="">`).join('')}</div>`;
   if (s.targets && Object.keys(s.targets).length && !s.rot) h += `<div class="hint">${s.multi ? `Sélectionnez ${s.multi} carte(s) (${multiSel.length}/${s.multi})` : 'Cliquez un élément surligné'}</div>`;
   h += `<div class="opts ${s.boxes ? 'boxes' : ''}">`;
-  // rotation des roues : un bouton par flèche, plus facile à toucher que les flèches sur la carte
-  if (s.rot) for (const [k, o] of Object.entries(s.rot)) h += `<button class="opt box wicon tgt rotopt" data-k="${k}"><span class="icos">${o.acts.map(a => `<img src="img/act_${a}.webp" alt="">`).join('')}</span><span>${o.v[1] > 0 ? '↻' : '↺'} ${o.acts.map(a => ACTION_FR[a]).join(' + ')}</span></button>`;
   (s.options || []).forEach((o, i) => { h += `<button class="opt ${s.boxes ? 'box' : ''} ${o.primary ? 'primary' : ''} ${o.icons ? 'wicon' : ''} ${o.disabled ? 'dis' : ''}" ${o.disabled ? 'disabled title="Action impossible"' : `data-opt="${i}"`}>${o.icons ? `<span class="icos">${o.icons.map(a => `<img src="img/act_${a}.webp" alt="">`).join('')}</span>` : ''}<span>${esc(o.label)}</span></button>`; });
   el.innerHTML = h + `</div>`;
 }
