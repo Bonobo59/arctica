@@ -399,7 +399,7 @@
   body.mob #prompt .opt.box .icos img { height:22px; }
   body.mob #prompt .qicon { height:24px; }
   body.mob #prompt .q { line-height:1.25; }
-  body.mob #prompt .qcards img { width:96px; height:auto; }
+  body.mob #promptwrap .qcards img { width:96px; height:auto; }
   body.mob main { display:block; padding:4px 0; }
   body.mob #boardWrap { margin:0 auto 6px; }
   body.mob #players { max-width:780px; margin:0 auto; }
@@ -422,7 +422,7 @@
   body.mob dialog { max-width:96vw; padding:12px; }
   .sshort { display:none; }
   /* mobile : bandeau flottant de hauteur fixe */
-  body.mob #prompt { position:relative; height:80px; padding:5px 8px 5px; overflow:visible; display:flex; flex-direction:column; }
+  body.mob #prompt { position:relative; height:80px; padding:5px 8px 5px; overflow:hidden; display:flex; flex-direction:column; }
   body.mob #prompt .qrow { flex-wrap:wrap; align-items:center; gap:2px 6px; min-height:0; }
   body.mob #prompt .status { position:absolute; right:8px; top:6px; font-size:10px; opacity:.85; }
   body.mob #prompt .who, body.mob #prompt .qicon, body.mob #prompt .aibadge { display:none !important; }
@@ -451,12 +451,12 @@
   #prompt .opt { flex:0 0 auto !important; height:40px; min-height:0; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
   #prompt .opt.box { flex-direction:row !important; padding:4px 12px; }
   #prompt .opt.box .icos img { height:26px; }
-  #prompt .qextra { position:absolute; left:50%; top:calc(100% + 6px); transform:translateX(-50%); background:rgba(18,47,61,.96); border-radius:14px; padding:10px 14px; box-shadow:0 10px 30px #0005; z-index:5; margin:0; }
-  #prompt .qextra table.final { color:#fff; min-width:420px; } #prompt .qextra table.final td, #prompt .qextra table.final th { border-color:rgba(255,255,255,.2); }
+  #promptwrap .qextra { pointer-events:auto; position:absolute; left:50%; top:calc(100% + 6px); transform:translateX(-50%); background:rgba(18,47,61,.96); border-radius:14px; padding:10px 14px; box-shadow:0 10px 30px #0005; z-index:5; margin:0; }
+  #promptwrap .qextra table.final { color:#fff; min-width:420px; } #promptwrap .qextra table.final td, #promptwrap .qextra table.final th { border-color:rgba(255,255,255,.2); }
   body.mob #prompt { height:80px; padding:5px 8px; }
   body.mob #prompt .q { white-space:normal; }
-  body.mob #prompt .qextra { width:calc(100vw - 16px); overflow-x:auto; }
-  body.mob #prompt .qcards img { width:90px; }
+  body.mob #promptwrap .qextra { width:calc(100vw - 16px); overflow-x:auto; }
+  body.mob #promptwrap .qcards img { width:90px; }
   /* placement de la pile : fantôme du jeton indigo sur l'emplacement survolé */
   .aspace.tgt::after { content:''; position:absolute; left:2px; top:2px; width:90px; height:90px; border-radius:50%; background:url(img/chip_turq.webp) center/100% 100%; opacity:0; transform:scale(.85); transition:opacity .15s, transform .15s; pointer-events:none; box-shadow:0 4px 0 #0b5a51, 0 6px 8px #0005; }
   .aspace.tgt:hover::after { opacity:.6; transform:scale(1); }

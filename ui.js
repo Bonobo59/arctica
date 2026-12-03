@@ -329,7 +329,15 @@ function renderPlayers() {
 }
 
 // ---------- invite ----------
+// le panneau sous le bandeau (cartes à choisir, scores finaux) vit à côté du bandeau, pas dedans :
+// sinon certains navigateurs (Safari) le coupent avec le bandeau.
 function renderPrompt() {
+  renderPrompt0();
+  const w = $('#promptwrap'); if (!w) return;
+  w.querySelectorAll(':scope > .qextra').forEach(x => x.remove());
+  $('#prompt').querySelectorAll('.qextra').forEach(x => w.appendChild(x));
+}
+function renderPrompt0() {
   const el = $('#prompt');
   const head = `<div class="status"><span class="sfull">Manche ${Math.min(G.round, 4)} · Tour ${Math.min(G.turn + 1, 5)}/5 · Meneur : ${esc(G.players[G.leader].name)}</span><span class="sshort" title="Manche · Tour">M${Math.min(G.round, 4)} · T${Math.min(G.turn + 1, 5)}/5</span></div>`;
   if (G.over) {
