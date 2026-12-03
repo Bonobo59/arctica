@@ -457,6 +457,11 @@
   /* placement de la pile : fantôme du jeton indigo sur l'emplacement survolé */
   .aspace.tgt::after { content:''; position:absolute; left:2px; top:2px; width:90px; height:90px; border-radius:50%; background:url(img/chip_turq.webp) center/100% 100%; opacity:0; transform:scale(.85); transition:opacity .15s, transform .15s; pointer-events:none; box-shadow:0 4px 0 #0b5a51, 0 6px 8px #0005; }
   .aspace.tgt:hover::after { opacity:.6; transform:scale(1); }
+  /* chaque région coupée net à sa jonction : secteur de 120° autour du centre du plateau */
+  .layer.wedge { clip-path:polygon(781px 781px, -258px 181px, -258px -800px, 1820px -800px, 1820px 181px); }
+  /* cartes des colonnes à cliquer : bien visibles */
+  .banner.tgt, .stackcol .card.tgt { box-shadow:0 0 0 4px #00e5ff, 0 0 16px 6px rgba(0,229,255,.75) !important; animation:tgtpulse 1s ease-in-out infinite; position:relative; z-index:3; }
+  @keyframes tgtpulse { 0%,100% { box-shadow:0 0 0 4px #00e5ff, 0 0 10px 3px rgba(0,229,255,.6); } 50% { box-shadow:0 0 0 5px #fff, 0 0 22px 9px rgba(0,229,255,.9); } }
 </style>
 </head>
 <body>

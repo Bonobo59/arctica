@@ -689,6 +689,7 @@ async function endRoundStep(G) {
         if (isSolo(G)) await automaMelt(G, sec);
         for (const t of G.ring.tokens[sec]) G.players[t.p].supply[t.g]++;
         if (G.ring.tokens[sec].length) log(G, `${G.ring.tokens[sec].length} jeton(s) disparaissent avec la banquise.`);
+        await UI.anim(G, { t: 'melt', sec });
         G.ring.tokens[sec] = []; G.ring.ice[sec] = null; log(G, `— Fin de manche ${R} — La banquise ${cfg.melt} fond.`);
         const nm = nextMeltSec(G); if (nm >= 0) await UI.anim(G, { t: 'floemove', from: sec, to: nm });
       }

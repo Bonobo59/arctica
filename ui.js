@@ -121,12 +121,12 @@ function renderBoard() {
   let h = '';
   for (const r of REGIONS) {
     const a = REGION_ANGLE[r];
-    h += `<img class="layer" src="img/${r}_${G.map.sides[r]}.webp" style="transform:rotate(${a}deg)">`;
-    G.map.pieces[r].forEach((pc, k) => { if (pc === 'E') h += `<img class="layer" data-ev="${r}:${k + 1}" src="img/ev_${r}_${k + 1}.webp" style="transform:rotate(${a}deg)">`; });
+    h += `<img class="layer wedge" src="img/${r}_${G.map.sides[r]}.webp" style="transform:rotate(${a}deg)">`;
+    G.map.pieces[r].forEach((pc, k) => { if (pc === 'E') h += `<img class="layer wedge" data-ev="${r}:${k + 1}" src="img/ev_${r}_${k + 1}.webp" style="transform:rotate(${a}deg)">`; });
   }
   // liserés : région comptée (vert) et sous-régions touchées par un événement (rouge)
   { const sps = Object.values(M.spaces), hulls = [];
-    const mask = (cls, src, r) => `<div class="layer rmask ${cls}" style="height:${LAYER_H}px;transform:rotate(${REGION_ANGLE[r]}deg);-webkit-mask-image:url(${src});mask-image:url(${src})"></div>`;
+    const mask = (cls, src, r) => `<div class="layer wedge rmask ${cls}" style="height:${LAYER_H}px;transform:rotate(${REGION_ANGLE[r]}deg);-webkit-mask-image:url(${src});mask-image:url(${src})"></div>`;
     if (G.majShow) h += mask('maj', `img/${G.majShow}_${G.map.sides[G.majShow]}.webp`, G.majShow);
     for (const [r, k] of G.evShow || []) h += mask('ev', `img/ev_${r}_${k}.webp`, r);
     if (SIXHL) h += mask('six', `img/ev_${SIXHL[0]}_${SIXHL[1]}.webp`, SIXHL[0]);
@@ -139,7 +139,7 @@ function renderBoard() {
     const t = (c - 90) * Math.PI / 180, x = BC + 381 * Math.cos(t), y = BC + 381 * Math.sin(t);
     if (ice != null) {
       const k = ice - 1, sx = iceW / 466, sy = iceH / 151;
-      h += `<div class="icetile ${tgt('ring:' + s) ? 'tgt' : ''}" style="left:${x - iceW / 2}px;top:${y}px;width:${iceW}px;height:${iceH}px;transform:rotate(${c}deg);background-size:${937 * sx}px ${455 * sy}px;background-position:-${(k % 2) * 468 * sx}px -${Math.floor(k / 2) * 152 * sy}px" title="Banquise ${ice} : ${esc(bonusText([ICE_BONUS[ice]]))}"></div>`;
+      h += `<div class="icetile ${tgt('ring:' + s) ? 'tgt' : ''}" data-sec="${s}" style="left:${x - iceW / 2}px;top:${y}px;width:${iceW}px;height:${iceH}px;transform:rotate(${c}deg);background-size:${937 * sx}px ${455 * sy}px;background-position:-${(k % 2) * 468 * sx}px -${Math.floor(k / 2) * 152 * sy}px" title="Banquise ${ice} : ${esc(bonusText([ICE_BONUS[ice]]))}"></div>`;
     }
     const tt = tgt('ring:' + s);
     if (s === nextMeltSec(G)) { const [fx, fy] = floePos(s); h += `<img class="icefloe" data-a="icefloe" src="img/icefloe.webp" style="left:${fx - 32}px;top:${fy - 29}px;transform:rotate(${c}deg)" title="Jeton banquise : cette tuile fondra à la fin de la manche">`; }
@@ -538,6 +538,12 @@ async function playAnim(ev) {
     for (let i = 0; i < k; i++) { flyToken('<span class="pvb"><b>+1</b></span>', c, center(to), 700).then(() => to.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 220 })); await sleep(170); }
     await sleep(600);
     to.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 350 });
+    return;
+  }
+  if (ev.t === 'melt') {
+    const tile = document.querySelector(`.icetile[data-sec="${ev.sec}"]`); if (!tile) return;
+    await tile.animate([{ filter: 'drop-shadow(0 0 0 #4fc3ff)' }, { filter: 'drop-shadow(0 0 14px #4fc3ff) drop-shadow(0 0 28px #8fdcff) brightness(1.25)' }, { filter: 'drop-shadow(0 0 10px #4fc3ff) brightness(1.15)' }], { duration: 900, easing: 'ease-in-out', fill: 'forwards' }).finished;
+    await tile.animate([{ opacity: 1, filter: 'drop-shadow(0 0 10px #4fc3ff) brightness(1.15)', transform: tile.style.transform + ' scale(1)' }, { opacity: 0.55, filter: 'drop-shadow(0 0 4px #4fc3ff) brightness(1.4) blur(1px)', transform: tile.style.transform + ' scale(0.93,0.8)', offset: .5 }, { opacity: 0, filter: 'brightness(1.6) blur(3px)', transform: tile.style.transform + ' scale(0.85,0.4)' }], { duration: 1100, easing: 'ease-in', fill: 'forwards' }).finished;
     return;
   }
   if (ev.t === 'floemove') {
