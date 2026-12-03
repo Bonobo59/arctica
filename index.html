@@ -106,7 +106,7 @@
   .hulls.top { z-index:30; }
   .badges { display:flex; flex-wrap:wrap; gap:4px; justify-content:center; margin-top:4px; font-size:11px; }
   .badges span { display:inline-flex; align-items:center; gap:3px; background:#eef4f8; border-radius:14px; padding:2px 8px 2px 3px; font-size:13px; }
-  .badges span img { width:22px; height:22px; } .badges span.none { opacity:.45; }
+  .badges span img { width:22px; height:22px; } .badges span.none { opacity:.22; }
   .badges .endg { background:#fde3e3; }
   body.home-on #game, body.home-on #promptbar, body.home-on #log, body.home-on .ingame { display:none; }
   body:not(.home-on) #home { display:none; }
@@ -464,9 +464,11 @@
   @keyframes tgtpulse { 0%,100% { box-shadow:0 0 0 4px #00e5ff, 0 0 10px 3px rgba(0,229,255,.6); } 50% { box-shadow:0 0 0 5px #fff, 0 0 22px 9px rgba(0,229,255,.9); } }
   #promptwrap { position:relative; max-width:1100px; margin:0 auto; pointer-events:none; }
   #promptwrap #prompt { pointer-events:auto; }
-  #promptwrap #undo { position:absolute; left:12px; bottom:12px; z-index:6; pointer-events:auto; background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:9px; padding:5px 10px; font-size:13px; cursor:pointer; }
-  #promptwrap #undo:hover:not(:disabled) { background:rgba(255,255,255,.28); }
-  #promptwrap #undo:disabled { opacity:.35; cursor:default; }
+  #promptwrap #undo { position:absolute; left:12px; bottom:11px; z-index:6; pointer-events:auto; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(180deg,#ffffff,#dfeaf1); color:#1d3f52; border:0; border-radius:20px; padding:6px 14px 6px 10px; font:700 13px/1 sans-serif; cursor:pointer; box-shadow:0 2px 0 #9fb6c4, 0 4px 10px #0004; transition:transform .1s, box-shadow .1s, opacity .15s; }
+  #promptwrap #undo::before { content:'↶'; display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:#1d3f52; color:#fff; font-size:14px; }
+  #promptwrap #undo:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 3px 0 #9fb6c4, 0 6px 14px #0005; }
+  #promptwrap #undo:active:not(:disabled) { transform:translateY(1px); box-shadow:0 1px 0 #9fb6c4, 0 2px 6px #0004; }
+  #promptwrap #undo:disabled { opacity:.4; cursor:default; filter:grayscale(1); }
   #prompt .opts { padding-left:96px; padding-right:96px; }
   #prompt .hint { padding-left:96px; }
   body.mob #promptwrap #undo { left:auto; right:6px; bottom:6px; padding:3px 7px; font-size:11px; }
@@ -479,7 +481,7 @@
   <span class="sp"></span>
   <button class="ingame" id="zoomOut" title="Dézoomer le plateau">−</button><button class="ingame" id="zoomIn" title="Zoomer le plateau">+</button>
   <label class="chk ingame"><input type="checkbox" id="animOn" checked> Animations</label>
-  <button class="ingame" id="undo" title="Annuler / recommencer l'étape en cours">↶ Annuler</button>
+  <button class="ingame" id="undo" title="Revenir à la décision précédente">Annuler</button>
   <button class="ingame" id="export">Exporter</button>
   <button id="menu">Menu</button>
 </header>

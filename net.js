@@ -324,18 +324,35 @@ async function specAI(N, S, p, order) {
   return rec;
 }
 async function specHuman(N, Greal, S, p, order) {
-  for (;;) {
-    const g = specGame(S, p, order), rec = [], deck0 = g.sim.sub[p].length, six0 = g.players[p].sixth;
-    Object.defineProperty(g, '_sim', { enumerable: false, writable: true, value: spec => {
-      if (spec.p !== p) return Promise.resolve(quickPick(g, spec));
-      return new Promise((resolve, reject) => { pending = { spec, resolve: v => { rec.push(v); resolve(v); }, reject, local: true }; multiSel = []; render(); });
-    } });
-    G = g; render();
-    await step0(g);
-    const canUndo = g.sim.sub[p].length === deck0 && g.players[p].sixth === six0;
-    const v = await new Promise((resolve, reject) => { pending = { spec: { p, title: 'Tour simultané : validez votre tour' + (canUndo ? ', ou recommencez-le' : ''), options: [{ v: 'ok', label: '✔ Valider mon tour', primary: true }, ...(canUndo ? [{ v: 'undo', label: '↶ Recommencer mon tour' }] : [])] }, resolve, reject, local: true }; render(); });
-    if (v === 'ok') return { rec, g };
-  }
+  let replay = [];
+  try {
+    for (;;) {
+      const g = specGame(S, p, order), rec = [], deck0 = g.sim.sub[p].length, six0 = g.players[p].sixth, q = replay.slice();
+      let revealAt = null;
+      const chk = () => { if (revealAt == null && (g.sim.sub[p].length < deck0 || g.players[p].sixth !== six0)) revealAt = rec.length; };
+      Object.defineProperty(g, '_sim', { enumerable: false, writable: true, value: spec => {
+        if (spec.p !== p) return Promise.resolve(quickPick(g, spec));
+        chk();
+        if (SPEC && SPEC.want) { SPEC.want = false; if (SPEC.can()) { replay = rec.slice(0, -1); REPLAYING = true; return Promise.reject(new UndoSignal()); } }
+        if (q.length) { const v = q.shift(); rec.push(v); return Promise.resolve(v); }
+        REPLAYING = false;
+        return new Promise((resolve, reject) => { pending = { spec, resolve: v => { rec.push(v); resolve(v); }, reject, local: true }; multiSel = []; render(); });
+      } });
+      SPEC = {
+        can: () => { chk(); return rec.length > 0 && (revealAt == null || rec.length - 1 >= revealAt); },
+        want: false,
+        undo: () => { if (!SPEC.can()) return; if (!pending) { SPEC.want = true; return; } replay = rec.slice(0, -1); REPLAYING = true; const pd = pending; pending = null; pd.reject(new UndoSignal()); }
+      };
+      G = g; render();
+      try { await step0(g); } catch (e) { if (e instanceof UndoSignal) continue; throw e; }
+      REPLAYING = false; chk();
+      if (SPEC.want) { SPEC.want = false; if (SPEC.can()) { replay = rec.slice(0, -1); REPLAYING = true; continue; } }
+      let v;
+      try { v = await new Promise((resolve, reject) => { pending = { spec: { p, title: 'Tour simultané : validez votre tour', options: [{ v: 'ok', label: '✔ Valider mon tour', primary: true }] }, resolve, reject, local: true }; render(); }); }
+      catch (e) { if (e instanceof UndoSignal) continue; throw e; }
+      if (v === 'ok') return { rec, g };
+    }
+  } finally { SPEC = null; REPLAYING = false; }
 }
 async function netSimulCollect(Gr, order) {
   const N = NETG; if (!N || Gr !== N.G) return null;

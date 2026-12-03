@@ -1,5 +1,7 @@
 // ARCTICA – interface : rendu plateau / joueurs, invites, animations, annulation, sauvegarde
 'use strict';
+// annulation fine : réponses données pendant le pas en cours, rejouées pour revenir à la décision précédente
+let STEPANS = [], REPLAY = [], STEP_FLOOR = 0, REPLAYING = false, SPEC = null, UNDO_LATER = null;
 let UNDO_FLOOR = 0, HISTH = [], G = null, HIST = [], pending = null, viewP = 0, multiSel = [], boardZoom = 1;
 let ANIM = true, prevRot = null, prevStack = null;
 const $ = s => document.querySelector(s);
@@ -21,6 +23,9 @@ const HOLE_R = 89.6, SLOT_ANG = { L: [240, 300, 0, 60, 120], S: [0, 60, 120], A:
 const UI = {
   ask(Gs, spec) {
     if (Gs._net) return Gs._net === NETG && Gs === G ? netAsk(spec) : Promise.reject(new QuitSignal());
+    if (UNDO_LATER && Gs === G) { const f = UNDO_LATER; UNDO_LATER = null; f(); return Promise.reject(new UndoSignal()); }
+    if (REPLAY.length && Gs === G) { const v = REPLAY.shift(), P0 = spec.p != null ? G.players[spec.p] : null; STEPANS.push({ v, h: !(P0 && P0.ai) }); AI.record(v); return Promise.resolve(v); }
+    REPLAYING = false;
     return new Promise((resolve, reject) => {
       const P = spec.p != null && Gs === G ? G.players[spec.p] : null;
       pending = { spec, resolve, reject, ai: !!(P && P.ai) }; multiSel = [];
@@ -38,7 +43,7 @@ const UI = {
     });
   },
   // un joueur humain a vu une information cachée (pioche, Sixième sens) : on ne peut plus revenir avant
-  hidden(Gs, p) { if (Gs !== G || NETG) return; const P = G.players[p]; if (P.ai || P.automa) return; UNDO_FLOOR = HIST.length; },
+  hidden(Gs, p) { if (Gs !== G || NETG) return; const P = G.players[p]; if (P.ai || P.automa) return; UNDO_FLOOR = HIST.length; STEP_FLOOR = STEPANS.length; },
   // fin du tour d'un humain : valider, ou annuler pour le rejouer (impossible s'il a pioché)
   async confirmTurn(Gs, p) {
     if (Gs !== G || NETG) return; const P = G.players[p]; if (P.ai || P.automa) return;
@@ -50,9 +55,9 @@ const UI = {
     if (NETG) return typeof netSimulCollect === 'function' ? netSimulCollect(Gs, order) : null;
     return localSimulCollect(Gs, order);
   },
-  async anim(Gs, ev) { if (!ANIM || Gs !== G || (NETG && NETG.catchup)) return; if (Gs._simP != null && (NETG ? NETG.meta.seats[Gs._simP] === NETG.me : !G.players[Gs._simP].ai)) return; try { await playAnim(ev); } catch (e) { console.warn(e); } }
+  async anim(Gs, ev) { if (UNDO_LATER && Gs === G) { const f = UNDO_LATER; UNDO_LATER = null; f(); throw new UndoSignal(); } if (REPLAYING || !ANIM || Gs !== G || (NETG && NETG.catchup)) return; if (Gs._simP != null && (NETG ? NETG.meta.seats[Gs._simP] === NETG.me : !G.players[Gs._simP].ai)) return; try { await playAnim(ev); } catch (e) { console.warn(e); } }
 };
-function answer(v) { if (!pending) return; if (pending.net) return netAnswer(v); const r = pending.resolve; pending = null; AI.record(v); r(v); }
+function answer(v) { if (!pending) return; if (pending.net) return netAnswer(v); const pd = pending, r = pd.resolve; pending = null; if (!pd.local) { STEPANS.push({ v, h: !pd.ai }); AI.record(v); } r(v); }
 const AI_DELAY = 550;
 let SIXHL = null; // sous-région révélée par le Sixième sens
 let RP = null; // plateau joueur en cours de rendu (les cibles ne s'affichent que sur celui du joueur qui choisit)
@@ -242,7 +247,7 @@ function blankToken(color, n, size = 46) {
   return `<span class="btok" style="width:${size}px;height:${size}px;background-image:url(img/tokens.webp);background-size:${1234 * s}px ${1232 * s}px;background-position:-${col * cell * s}px -${4 * cell * s}px"><b>${n}</b></span>`;
 }
 function stackHTML(n, extra = '') {
-  return `<span class="stack ${extra}" style="--n:${n}">${Array.from({ length: n }, (_, i) => `<span class="chip ${i === n - 1 && n === 1 ? 'turq' : i === 0 ? '' : ''}" style="bottom:${i * 7}px"></span>`).join('')}<span class="chip top turq" style="bottom:${(n - 1) * 7}px"></span><span class="stackn" style="bottom:${(n - 1) * 7 + 52}px">${n}</span></span>`;
+  return `<span class="stack ${extra}" style="--n:${n}">${Array.from({ length: n }, (_, i) => `<span class="chip ${i === n - 1 && n === 1 ? 'turq' : i === 0 ? '' : ''}" style="bottom:${i * 7}px"></span>`).join('')}<span class="chip top turq" style="bottom:${(n - 1) * 7}px"></span>${n > 1 ? `<span class="stackn" style="bottom:${(n - 1) * 7 + 52}px">${n}</span>` : ''}</span>`;
 }
 
 // ---------- zone joueur ----------
@@ -349,8 +354,7 @@ function render() {
   if (!G) return;
   renderBoard(); renderMaj(); renderPlayers(); renderPrompt(); renderLog();
   if (MOB) mobAfter();
-  $('#undo').disabled = HIST.length < 1 || HIST.length - 1 < UNDO_FLOOR;
-  $('#undo').title = HIST.length - 1 < UNDO_FLOOR ? 'Impossible d\u2019annuler : une carte a été piochée (ou un événement regardé)' : 'Annuler mon tour';
+  { const ok = canUndo(); $('#undo').disabled = !ok; $('#undo').title = ok ? 'Revenir à la décision précédente' : 'Impossible d\u2019annuler : rien à annuler, ou une carte a été piochée / un événement regardé'; }
 }
 
 // ---------- animations ----------
@@ -697,9 +701,10 @@ document.addEventListener('click', e => {
 function save() { if (NETG) return; try { localStorage.setItem('arctica_save2', JSON.stringify({ G, HIST: HIST.slice(-60) })); } catch (e) { } }
 async function mainLoop() {
   while (G && !G.over) {
+    if (UNDO_LATER) { const f = UNDO_LATER; UNDO_LATER = null; f(); }
     const snap = JSON.stringify(G);
     if (HIST[HIST.length - 1] !== snap) { HIST.push(snap); HISTH.length = HIST.length; HISTH[HIST.length - 1] = false; }
-    AI.beginStep(snap);
+    AI.beginStep(snap); STEPANS = []; STEP_FLOOR = 0;
     try { await step(G); save(); }
     catch (e) {
       if (e instanceof UndoSignal) continue;
@@ -709,15 +714,33 @@ async function mainLoop() {
   save(); render();
 }
 function abortPending() { if (pending) { const rj = pending.reject; pending = null; rj(new UndoSignal()); return true; } return false; }
+function canUndo() {
+  if (NETG || !G || G.over) return false;
+  if (SPEC) return SPEC.can();
+  const lastH = STEPANS.map(a => a.h).lastIndexOf(true);
+  if (lastH >= 0 && lastH >= STEP_FLOOR) return true;
+  return HIST.length > 0 && HIST.length - 1 >= UNDO_FLOOR && !(JSON.stringify(G) === HIST[HIST.length - 1] && HIST.length - 2 < UNDO_FLOOR);
+}
 function undo() {
-  if (!HIST.length || HIST.length - 1 < UNDO_FLOOR) return;
+  if (SPEC) { SPEC.undo(); return; }
+  const lastH = STEPANS.map(a => a.h).lastIndexOf(true);
+  if (lastH >= 0 && lastH >= STEP_FLOOR && HIST.length) {
+    const go = () => { REPLAY = STEPANS.slice(0, lastH).map(a => a.v); REPLAYING = true; G = JSON.parse(HIST[HIST.length - 1]); prevRot = null; prevStack = null; };
+    if (pending) { go(); abortPending(); } else UNDO_LATER = go;
+    return;
+  }
+  if (!pending) { UNDO_LATER = () => undoStep(); return; }
+  if (undoStep()) abortPending();
+}
+function undoStep() {
+  if (!HIST.length || HIST.length - 1 < UNDO_FLOOR) return false;
   const cur = JSON.stringify(G);
-  if (cur === HIST[HIST.length - 1] && HIST.length - 2 < UNDO_FLOOR) return;
+  if (cur === HIST[HIST.length - 1] && HIST.length - 2 < UNDO_FLOOR) return false;
   if (cur === HIST[HIST.length - 1] && HIST.length > 1) { HIST.pop(); HISTH.length = HIST.length; }
   // contre l'IA : revenir jusqu'à la dernière décision d'un humain
   if (G.players.some(P => P.ai)) while (HIST.length > 1 && HIST.length - 2 >= UNDO_FLOOR && HISTH[HIST.length - 1] === false) { HIST.pop(); HISTH.length = HIST.length; }
-  G = JSON.parse(HIST[HIST.length - 1]); prevRot = null; prevStack = null;
-  if (!abortPending()) { render(); mainLoop(); }
+  G = JSON.parse(HIST[HIST.length - 1]); prevRot = null; prevStack = null; REPLAY = []; REPLAYING = false;
+  return true;
 }
 // hors ligne contre l'IA : le joueur prépare son tour sur une copie, puis tout le monde se déroule dans l'ordre
 async function localSimulCollect(Gr, order) {
