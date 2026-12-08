@@ -880,7 +880,7 @@ function renderHome() {
   const chip = (id, on, t, sub) => `<label class="xchip"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${t}</b><small>${sub}</small></span></label>`;
   const myCol = Math.min(3, Math.max(0, pr.col ?? 0));
   const seg = (id, cur, items) => `<div class="seg" id="${id}">${items.map(([v, l]) => `<button type="button" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  $('#home').innerHTML = `<div class="mhero"><div class="hrow"><img class="logo" src="img/logo.webp" alt="ARCTICA"><img class="box" src="img/box.webp" alt="ARCTICA — boîte du jeu"></div><p class="tagline">Un jeu de Rémi Mathieu et Sams<br>Illustré par Christine Aubertin et Emilien Rotival</p><img class="pub" src="img/thisway.webp" alt="This Way!"></div>
+  $('#home').innerHTML = `<div class="mhero"><div class="hrow"><div class="hleft"><img class="logo" src="img/logo.webp" alt="ARCTICA"><p class="tagline">Un jeu de Rémi Mathieu et Sams<br>Illustré par Christine Aubertin et Emilien Rotival</p></div><img class="box" src="img/box.webp" alt="ARCTICA — boîte du jeu"></div><img class="pub" src="img/thisway.webp" alt="This Way!"></div>
   <div class="hgrid">
     <div class="hcol">
       <div class="mcard online"><h2><span class="mic">🌐</span>Jouer en ligne</h2>
