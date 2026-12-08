@@ -878,7 +878,9 @@ function renderHome() {
   let pr = {}; try { pr = JSON.parse(localStorage.getItem('ar_prefs') || '{}'); } catch (e) { }
   const nAI = pr.n ?? 1, lvl = pr.lvl || 'normale', ext = { symb: pr.symb ?? true, adv: !!pr.adv, six: !!pr.six, asym: !!pr.asym };
   const chip = (id, on, t, sub) => `<label class="xchip"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${t}</b><small>${sub}</small></span></label>`;
-  $('#home').innerHTML = `<div class="mhero"><img class="logo" src="img/logo.webp" alt="ARCTICA"></div>
+  const myCol = Math.min(3, Math.max(0, pr.col ?? 0));
+  const seg = (id, cur, items) => `<div class="seg" id="${id}">${items.map(([v, l]) => `<button type="button" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  $('#home').innerHTML = `<div class="mhero"><div class="hrow"><img class="logo" src="img/logo.webp" alt="ARCTICA"><img class="box" src="img/box.webp" alt="ARCTICA — boîte du jeu"></div><p class="tagline">Un jeu de Rémi Mathieu et Sams<br>Illustré par Christine Aubertin et Emilien Rotival</p><img class="pub" src="img/thisway.webp" alt="This Way!"></div>
   <div class="hgrid">
     <div class="hcol">
       <div class="mcard online"><h2><span class="mic">🌐</span>Jouer en ligne</h2>
@@ -891,11 +893,13 @@ function renderHome() {
       </div>
     </div>
     <div class="mcard ai"><h2><span class="mic">🤖</span>Partie contre l’IA</h2>
-      <div class="mrow">
-        <label class="mf">Adversaires<select id="mN">${[0, 1, 2, 3].map(n => `<option value="${n}" ${n === nAI ? 'selected' : ''}>${n ? n + ' IA' : 'Automa (solo)'}</option>`).join('')}</select></label>
-        <label class="mf">Niveau<select id="mLvl">${[['facile', 'Facile'], ['normale', 'Normal'], ['difficile', 'Difficile']].map(([v, l]) => `<option value="${v}" ${v === lvl ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <p class="msub">Les autres joueurs sont joués par l’ordinateur. En solo, tu affrontes l’Automa, comme dans la règle.</p>
+      <div class="mf">Adversaires${seg('mN', nAI, [[0, 'Solo (Automa)'], [1, '1 IA'], [2, '2 IA'], [3, '3 IA']])}</div>
+      <div class="mf">Niveau${seg('mLvl', lvl, [['facile', 'Facile'], ['normale', 'Normal'], ['difficile', 'Difficile']])}</div>
+      <div class="mnrow">
+        <label class="mf">Ton nom<input id="meName" maxlength="18" value="${esc(localStorage.getItem('ar_name') || 'Joueur')}"></label>
+        <div class="mf">Ta couleur<div class="cols" id="mCol">${PLAYER_COLORS.map((c, i) => `<button type="button" class="sw ${i === myCol ? 'on' : ''}" data-v="${i}" title="${c.name}" style="background:${c.css}"></button>`).join('')}</div></div>
       </div>
-      <label class="mf">Ton nom<input id="meName" maxlength="18" value="${esc(localStorage.getItem('ar_name') || 'Joueur')}"></label>
       ${mapPicker('m', pr.map, pr.sides)}
       <div class="mf">Extensions et variantes</div>
       <div class="xchips">${chip('optSymb', ext.symb, 'Booster Symbiotic', '15 cartes Faune')}${chip('optAdv', ext.adv, 'Mise en place avancée', 'choisir sa 1re carte')}${chip('optAsym', ext.asym, 'Générations asymétriques', 'avec la mise en place avancée')}${chip('optSix', ext.six, 'Sixième sens', 'variante')}</div>
@@ -903,18 +907,21 @@ function renderHome() {
     </div>
   </div>`;
   $('#goStart').onclick = () => {
-    const n = +$('#mN').value, lv = $('#mLvl').value, name = $('#meName').value.trim().slice(0, 18) || 'Joueur';
+    const segv = id => { const b = document.querySelector('#' + id + ' .on'); return b ? b.dataset.v : null; };
+    const n = +segv('mN'), lv = segv('mLvl'), col = +segv('mCol') || 0, name = $('#meName').value.trim().slice(0, 18) || 'Joueur';
     const mp = readMap('m');
-    const o = { n, lvl: lv, symb: $('#optSymb').checked, adv: $('#optAdv').checked, six: $('#optSix').checked, asym: $('#optAsym').checked, map: mp.mode, sides: mp.pick };
+    const o = { n, lvl: lv, col, symb: $('#optSymb').checked, adv: $('#optAdv').checked, six: $('#optSix').checked, asym: $('#optAsym').checked, map: mp.mode, sides: mp.pick };
     if (o.asym) o.adv = true;
     try { localStorage.setItem('ar_name', name); localStorage.setItem('ar_prefs', JSON.stringify(o)); } catch (e) { }
     const names = ['Arcticus', 'Borealis', 'Taïga'];
-    const players = [{ name, color: 0, ai: null }, ...names.slice(0, n).map((nm, i) => ({ name: nm, color: i + 1, ai: lv }))];
+    const others = [0, 1, 2, 3].filter(c => c !== col);
+    const players = [{ name, color: col, ai: null }, ...names.slice(0, n).map((nm, i) => ({ name: nm, color: others[i], ai: lv }))];
     const solo = n === 0 ? lv : null;
     const seed = Math.floor(Math.random() * 1e9) + 1, sides = mp.sides;
     showHome(false);
     startGame({ players, sides, advanced: o.adv, sixth: o.six, symb: o.symb, asym: o.asym, solo, seed, simul: !solo });
   };
+  document.querySelectorAll('#mN button, #mLvl button, #mCol button').forEach(b => b.onclick = () => { b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#optAsym').onchange = e => { if (e.target.checked) $('#optAdv').checked = true; };
   $('#optAdv').onchange = e => { if (!e.target.checked) $('#optAsym').checked = false; };
   if ($('#goResume')) $('#goResume').onclick = () => {

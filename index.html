@@ -302,6 +302,42 @@
   .msides { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
   .msides span { display:flex; align-items:center; gap:5px; } .msides img { height:20px; }
   .lcard .mf { max-width:420px; }
+
+  /* ===== Accueil façon ITHERIA (nuit polaire, boîte du jeu) ===== */
+  html:has(body.home-on #home:not(.lobby)) { background:radial-gradient(ellipse at 50% 0, rgba(60,120,150,.35), transparent 900px) no-repeat, linear-gradient(180deg,#0f2533 0,#08141d 900px) no-repeat, #08141d; }
+  body.home-on:has(#home:not(.lobby)) > header { display:none; }
+  #home:not(.lobby) { padding-top:16px; color:#e8f1f6; }
+  #home:not(.lobby) .mhero { padding:30px 12px 24px; background:linear-gradient(180deg, rgba(8,24,34,.45), rgba(8,24,34,.88)), url(img/cover.webp) 50% 40% / cover no-repeat; border:1px solid #2c5367; box-shadow:0 10px 34px rgba(0,0,0,.55); }
+  #home:not(.lobby) .mhero .hrow { display:flex; justify-content:center; align-items:center; gap:clamp(14px,5vw,60px); }
+  #home:not(.lobby) .mhero .logo { width:min(420px,46vw); }
+  #home:not(.lobby) .mhero { position:relative; }
+  #home:not(.lobby) .mhero .tagline { color:#e3eef4; margin:16px 0 0; font-size:15px; line-height:1.5; text-shadow:0 1px 4px #000; }
+  #home:not(.lobby) .mhero .pub { position:absolute; right:18px; bottom:16px; width:min(120px,20vw); filter:drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+  @media (max-width:700px) { #home:not(.lobby) .mhero { padding-bottom:64px; } #home:not(.lobby) .mhero .tagline { font-size:13px; } #home:not(.lobby) .mhero .pub { left:50%; right:auto; transform:translateX(-50%); bottom:12px; width:96px; } }
+  #home:not(.lobby) .mhero .box { display:block; width:min(230px,34vw); height:auto; filter:drop-shadow(0 14px 24px rgba(0,0,0,.75)); }
+  #home:not(.lobby) .mcard, #home:not(.lobby) .htile { background:rgba(16,40,55,.92); border:1px solid #2c5367; box-shadow:0 8px 24px rgba(0,0,0,.45); color:#e8f1f6; }
+  #home:not(.lobby) .mcard.online { background:linear-gradient(135deg, rgba(30,78,100,.95), rgba(14,36,50,.95)); border-color:#b8913f; }
+  #home:not(.lobby) .mcard h2 { color:#f0d58f; }
+  #home:not(.lobby) .msub, #home:not(.lobby) .mf { color:#9fb8c6; }
+  #home:not(.lobby) .mf select, #home:not(.lobby) .mf input { background:#0b1c27; color:#e8f1f6; border:1px solid #2c5367; }
+  #home:not(.lobby) .xchip { background:rgba(10,28,39,.7); border-color:#2c5367; }
+  #home:not(.lobby) .xchip input { accent-color:#e2b65a; }
+  #home:not(.lobby) .xchip:has(input:checked) { border-color:#e2b65a; background:rgba(226,182,90,.12); }
+  #home:not(.lobby) .xchip small { color:#8aa4b3; }
+  #home:not(.lobby) .seg { display:flex; flex-wrap:wrap; gap:6px; }
+  #home:not(.lobby) .seg button { background:rgba(10,28,39,.8); color:#dbe8ef; border:1px solid #2c5367; padding:9px 14px; border-radius:8px; min-height:40px; font-size:14px; cursor:pointer; }
+  #home:not(.lobby) .seg button.on { background:#e2b65a; color:#2a1a04; border-color:#e2b65a; font-weight:700; }
+  #home:not(.lobby) .mnrow { display:grid; grid-template-columns:1fr auto; gap:14px; align-items:end; }
+  #home:not(.lobby) .cols { display:flex; gap:8px; min-height:42px; align-items:center; }
+  #home:not(.lobby) .sw { width:34px; height:34px; border-radius:50%; border:2px solid transparent; padding:0; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,.5); }
+  #home:not(.lobby) .sw.on { border-color:#f0d58f; box-shadow:0 0 0 2px #000 inset, 0 0 0 2px #f0d58f; }
+  #home:not(.lobby) button.big { background:linear-gradient(180deg,#f1d48c,#c99a3e); color:#2a1606; box-shadow:0 4px 0 #7d5d22; }
+  #home:not(.lobby) .htile { color:#e8f1f6; font-weight:600; font-size:15px; }
+  #home:not(.lobby) .htile:hover { border-color:#e2b65a; }
+  #home:not(.lobby) .hresume { background:rgba(111,207,151,.12); border-color:#6fcf97; color:#e8f1f6; }
+  #home:not(.lobby) .hresume small { color:#9fb8c6; }
+  #home:not(.lobby) .hresume .play { background:linear-gradient(180deg,#5fc98a,#2f8f57); }
+  #home:not(.lobby) .msides span { color:#dbe8ef; }
   .qcards { display:flex; gap:12px; justify-content:center; margin:8px 0; }
   .qcards .card { width:150px; height:auto; border-radius:8px; cursor:pointer; }
   .asymg .apair { display:flex; gap:4px; } .asymg { grid-template-columns:repeat(auto-fill,minmax(260px,1fr)) !important; } .asymg img { width:50%; }
