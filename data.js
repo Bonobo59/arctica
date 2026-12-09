@@ -161,20 +161,20 @@ const GEN_SPRITE = { 'S-front': ['birds', 37], 'S-back': ['birds', 38], 'L-front
 const ASYM = (() => {
 const fl = n => ({ t: 'flora', n }), wh = n => ({ t: 'wheel', n }), mg = n => ({ t: 'mig', n }), dr = n => ({ t: 'draw', n }), pb = n => ({ t: 'bp', n });
 return {
-  1: { col: 'S', front: { ability: [fl(1), mg(1)], rep: [fl(1)] }, back: { ability: [wh(3), pb(2)], rep: [dr(2)] }, cond: { t: 'badges', req: { fish: 2, bird: 1 } } },
-  2: { col: 'S', front: { ability: [{ t: 'rep', col: 'L' }, wh(1)], rep: [{ t: 'payCards', n: 1 }, dr(2)] }, back: { ability: [mg(3), wh(1), pb(2)], rep: [dr(2)] }, cond: { t: 'mammals', n: 3 } },
-  3: { col: 'S', front: { ability: [dr(2)], rep: [mg(1)] }, back: { ability: [fl(1), wh(1), dr(1), pb(3)], rep: [dr(3)] }, cond: { t: 'end', n: 3 } },
-  4: { col: 'S', front: { ability: [{ t: 'payCards', n: 1 }, dr(3)], rep: [wh(1)] }, back: { ability: [wh(2), pb(4)], rep: [pb(3)] }, cond: { t: 'diff', n: 5 } },
+  1: { col: 'S', front: { ability: [wh(2)], rep: [dr(1)] }, back: { ability: [wh(3), pb(2)], rep: [wh(1), pb(2)] }, cond: { t: 'badges', req: { fish: 2, bird: 1 } } },
+  2: { col: 'S', front: { ability: [dr(1), { t: 'rep', col: 'L' }, wh(1)], rep: [{ t: 'payCards', n: 1 }, dr(2)] }, back: { ability: [mg(3), wh(1), pb(2)], rep: [dr(3)] }, cond: { t: 'mammals', n: 3 } },
+  3: { col: 'S', front: { ability: [dr(1), mg(1), wh(1)], rep: [fl(2)] }, back: { ability: [fl(1), wh(1), dr(1), pb(3)], rep: [dr(3)] }, cond: { t: 'end', n: 3 } },
+  4: { col: 'S', front: { ability: [{ t: 'payCards', n: 1 }, dr(3)], rep: [wh(2)] }, back: { ability: [wh(2), pb(4)], rep: [pb(3)] }, cond: { t: 'diff', n: 5 } },
   5: { col: 'S', front: { ability: [mg(2)], rep: [mg(1)] }, back: { ability: [fl(1), wh(2), pb(2)], rep: [wh(1), pb(2)] }, cond: { t: 'noRing' } },
   6: { col: 'S', front: { ability: [{ t: 'payFlora', n: 1 }, dr(3)], rep: [fl(1), wh(1)] }, back: { ability: [{ t: 'move', col: 'L' }, { t: 'move', col: 'L' }, wh(1), pb(2)], rep: [dr(3)] }, cond: { t: 'colL', n: 5 } },
-  7: { col: 'S', front: { ability: [{ t: 'play', red: 1 }], rep: [dr(1)] }, back: { ability: [{ t: 'move', col: 'L' }, wh(2), pb(1)], rep: [dr(2)] }, cond: { t: 'total', n: 7 } },
+  7: { col: 'S', front: { ability: [{ t: 'play', red: 0 }], rep: [dr(1)] }, back: { ability: [{ t: 'move', col: 'L' }, wh(2), pb(2)], rep: [dr(2)] }, cond: { t: 'total', n: 8 } },
   8: { col: 'L', front: { ability: [mg(1), wh(1)], rep: [fl(1)] }, back: { ability: [mg(3), wh(1), pb(2)], rep: [wh(2)] }, cond: { t: 'badges', req: { inv: 2, bird: 1 } } },
-  9: { col: 'L', front: { ability: [dr(1), mg(1)], rep: [fl(1)] }, back: { ability: [dr(2), wh(1), pb(2)], rep: [fl(2), wh(1)] }, cond: { t: 'same', n: 3 } },
+  9: { col: 'L', front: { ability: [dr(1), mg(1)], rep: [fl(1)] }, back: { ability: [{ t: 'move', col: 'L' }, wh(2), pb(2)], rep: [fl(2), wh(1)] }, cond: { t: 'same', n: 3 } },
   10: { col: 'L', front: { ability: [{ t: 'rep', col: 'S' }, wh(1)], rep: [fl(1)] }, back: { ability: [mg(1), pb(2)], rep: [mg(2)] }, cond: { t: 'colo4' } },
-  11: { col: 'L', front: { ability: [dr(2)], rep: [fl(1)] }, back: { ability: [fl(1), wh(1), dr(1), pb(3)], rep: [wh(1), pb(2)] }, cond: { t: 'end', n: 3 } },
+  11: { col: 'L', front: { ability: [dr(1), fl(1), wh(1)], rep: [fl(2)] }, back: { ability: [fl(1), wh(1), dr(1), pb(3)], rep: [wh(1), pb(2)] }, cond: { t: 'end', n: 3 } },
   12: { col: 'L', front: { ability: [dr(1), wh(1)], rep: [fl(1)] }, back: { ability: [{ t: 'move', col: 'S' }, { t: 'move', col: 'S' }, wh(1), pb(2)], rep: [wh(1), pb(2)] }, cond: { t: 'colS', n: 6 } },
   13: { col: 'L', front: { ability: [fl(1), mg(1)], rep: [dr(1)] }, back: { ability: [pb(1), { t: 'play', red: 2 }], rep: [wh(1), pb(2)] }, cond: { t: 'collapse' } },
-  14: { col: 'L', front: { ability: [{ t: 'play', red: 1 }], rep: [dr(1)] }, back: { ability: [{ t: 'move', col: 'S' }, wh(2), pb(1)], rep: [wh(2)] }, cond: { t: 'total', n: 6 } }
+  14: { col: 'L', front: { ability: [{ t: 'play', red: 0 }], rep: [dr(1)] }, back: { ability: [{ t: 'move', col: 'L' }, wh(2), pb(2)], rep: [wh(2)] }, cond: { t: 'total', n: 7 } }
 };
 })();
 function asymCondText(c) {
