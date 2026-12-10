@@ -348,6 +348,11 @@ function renderPrompt0() {
     if (renderPrompt.statsFor !== G) { renderPrompt.statsFor = G; setTimeout(statsDialog, ANIM ? 900 : 0); }
     return;
   }
+  if (!pending && typeof NETG !== 'undefined' && NETG && NETG.rp) {
+    const R = NETG.rp, P = R.p != null ? G.players[R.p] : null;
+    el.innerHTML = `<div class="qrow">${P ? `<span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span>` : ''}<span class="q">Coups manqués : ${R.k} / ${R.n}</span>${head}</div><div class="opts"><button class="opt" id="rpSkip">Passer le rattrapage ⏭</button></div>`;
+    $('#rpSkip').onclick = skipReplay; return;
+  }
   if (!pending) { el.innerHTML = `<div class="qrow">${head}<span class="q muted">…</span></div>`; return; }
   const s = pending.spec, P = s.p != null ? G.players[s.p] : null;
   if (pending.ai) { el.innerHTML = `<div class="qrow"><span class="who" style="--pc:${PLAYER_COLORS[P.color].css}">${esc(P.name)}</span><span class="aibadge">IA ${P.ai}</span><span class="q muted">réfléchit… <i>${s.title}</i></span>${head}</div>`; return; }

@@ -191,7 +191,7 @@ function lobbyRender() {
       <div class="lcard"><h2>Ton pseudo</h2><div class="lrow"><input id="lName" maxlength="18" placeholder="Pseudo" value="${esc(myName())}"><button class="lbtn primary" id="lNameOk">OK</button></div></div>
       ${pk ? `<div class="lcard inv"><h2>Invitation</h2><p>Table de <b>${esc(pk.names[0])}</b> · ${pk.nb} joueurs</p>${pk.status === 'open' ? `<button class="lbtn primary" data-ljoin="${pk.gid}">Rejoindre</button>` : '<p class="muted">Cette table a déjà commencé.</p>'}</div>` : ''}
       <div class="lcard"><h2>Mes parties ${myTurns ? `<span class="pill">${myTurns}</span>` : ''}</h2>${mine.length ? mine.map(([g, m]) => gameLine(g, m)).join('') : '<p class="muted">Aucune partie. Crée une table ou rejoins-en une.</p>'}
-      <p class="muted small">Les parties sont enregistrées en ligne : tu peux fermer le jeu et revenir jouer ton tour plus tard. Les tours des IA sont joués par l’appareil d’un joueur qui a la partie ouverte.</p></div>
+      <p class="muted small">Les parties sont enregistrées en ligne : tu peux fermer le jeu et revenir jouer ton tour plus tard (la partie apparaît en haut de « Mes parties » quand c’est à toi). À ton retour, les coups joués pendant ton absence sont rejoués avec leurs animations. Les tours des IA sont joués par l’appareil d’un joueur qui a la partie ouverte.</p></div>
       <div class="lcard"><h2>Créer une table</h2>
         <div class="lrow">${[2, 3, 4].map(n => `<button class="lbtn primary" data-lnew="${n}">${n} joueurs</button>`).join('')}</div>
         ${mapPicker('l', NET.opts.map, NET.opts.pick)}
@@ -249,7 +249,9 @@ async function openGame2(gid) {
   const mv = (await NET.db.get(GP(gid) + '/mv')) || {};
   const moves = []; Object.keys(mv).sort().forEach(k => { moves[+k] = JSON.parse(mv[k].v); });
   const players = m.seats.map((s, i) => ({ name: m.names[i] || 'Joueur', color: i, ai: s === 'ai' ? (m.levels[i] || 'normale') : null }));
-  const N = NETG = { gid, meta: m, me: myPid(), mySeat: seatOf(m), moves, mi: 0, catchup: moves.length > 0, unsub: [] };
+  // tour par tour : les coups déjà vus passent en accéléré, ceux manqués depuis la dernière visite sont rejoués avec leurs animations
+  let seen = getSeen(gid); seen = seen == null ? moves.length : Math.min(seen, moves.length);
+  const N = NETG = { gid, meta: m, me: myPid(), mySeat: seatOf(m), moves, mi: 0, catchup: seen > 0, seen, replayEnd: moves.length, rp: null, unsub: [] };
   G = newGame({ players, sides: m.opts.sides, advanced: !!m.opts.advanced, sixth: !!m.opts.sixth, symb: !!m.opts.symb, asym: !!m.opts.asym, simul: !!m.opts.simul, seed: m.seed });
   HIST = []; HISTH = []; viewP = Math.max(0, N.mySeat); prevRot = null; prevStack = null; pending = null;
   N.G = G; Object.defineProperty(G, '_net', { value: N, enumerable: false });
@@ -290,8 +292,16 @@ function netMoves(N, obj) {
 function netAsk(spec) {
   const N = NETG; if (!N || N.G !== G) return Promise.reject(new QuitSignal());
   const idx = N.mi++; (N.trace = N.trace || [])[idx] = (spec.p ?? '') + '|' + spec.title;
-  if (N.moves[idx] !== undefined) { const v = N.moves[idx]; AI.record(v); if (N.catchup && N.moves[idx + 1] === undefined) { N.catchup = false; } return Promise.resolve(v); }
+  if (N.moves[idx] !== undefined) {
+    const v = N.moves[idx]; AI.record(v);
+    if (N.catchup && (idx + 1 >= N.seen || N.moves[idx + 1] === undefined)) { N.catchup = false; render(); }
+    if (!N.catchup && idx >= N.seen && idx < N.replayEnd) return replayStep(N, idx, spec, v); // coup manqué : on le montre
+    if (!N.catchup) setSeen(N, idx + 1);
+    return Promise.resolve(v);
+  }
   if (N.catchup) N.catchup = false;
+  if (N.rp) { N.rp = null; }
+  setSeen(N, idx);
   const seat = spec.p, owner = N.meta.seats[seat];
   if (N.meta.turn !== seat && N.meta.status === 'play') { N.meta.turn = seat; NET.db.update(GP(N.gid) + '/meta', { turn: seat, upd: Date.now() }); }
   return new Promise((resolve, reject) => {
@@ -403,6 +413,20 @@ function netAnswer(v) { // réponse de l'humain local
   const N = NETG, p = pending; if (!N || !p || !p.net || p.wait || p.ai) return;
   pending = null; N.moves[p.idx] = v; netWrite(N, p.idx, v); AI.record(v); p.resolve(v);
 }
+// mémoire locale du dernier coup vu pour chaque partie
+function getSeen(gid) { try { const v = store().getItem('ar_seen_' + gid); return v == null ? null : +v; } catch (e) { return null; } }
+function setSeen(N, i) { if (i <= (N.lastSeenW || 0)) return; N.lastSeenW = i; try { store().setItem('ar_seen_' + N.gid, String(i)); } catch (e) { } }
+// rejouer un coup manqué : bandeau « Coups manqués k / n » + bouton pour passer le rattrapage
+async function replayStep(N, idx, spec, v) {
+  N.rp = { k: idx - N.seen + 1, n: N.replayEnd - N.seen, p: spec.p };
+  if (spec.p != null) viewP = spec.p;
+  render();
+  await new Promise(r => setTimeout(r, ANIM ? 380 : 0));
+  setSeen(N, idx + 1);
+  if (idx + 1 >= N.replayEnd) { N.rp = null; render(); }
+  return v;
+}
+function skipReplay() { const N = NETG; if (!N || !N.rp) return; N.catchup = true; N.seen = N.replayEnd; N.rp = null; render(); }
 function netQuit(silent) {
   const N = NETG; if (!N) return;
   N.unsub.forEach(f => f()); NETG = null; document.body.classList.remove('online');
