@@ -303,6 +303,15 @@
   .msides span { display:flex; align-items:center; gap:5px; } .msides img { height:20px; }
   .lcard .mf { max-width:420px; }
 
+
+  /* drapeaux FR / EN */
+  #langbox { position:fixed; top:8px; right:10px; z-index:60; display:none; gap:6px; }
+  body.home-on:has(#home:not(.lobby)) #langbox { display:flex; }
+  .langhdr { display:flex; gap:5px; margin-left:4px; }
+  #langbox .langbtn, .langhdr .langbtn { padding:2px; border:2px solid transparent; border-radius:4px; background:rgba(0,0,0,.25); cursor:pointer; line-height:0; opacity:.6; }
+  #langbox .langbtn.on, .langhdr .langbtn.on { border-color:#f0d58f; opacity:1; }
+  #langbox .langbtn:hover, .langhdr .langbtn:hover { opacity:1; }
+  #langbox svg, .langhdr svg { display:block; border-radius:2px; }
   /* ===== Accueil façon ITHERIA (nuit polaire, boîte du jeu) ===== */
   html:has(body.home-on #home:not(.lobby)) { background:radial-gradient(ellipse at 50% 0, rgba(60,120,150,.35), transparent 900px) no-repeat, linear-gradient(180deg,#0f2533 0,#08141d 900px) no-repeat, #08141d; }
   body.home-on:has(#home:not(.lobby)) > header { display:none; }
@@ -535,6 +544,7 @@
 <dialog id="setup"></dialog>
 <div id="zoom"></div>
 <script src="cards.js"></script>
+<script src="i18n.js"></script>
 <script src="data.js"></script>
 <script src="engine.js"></script>
 <script src="solo.js"></script>
